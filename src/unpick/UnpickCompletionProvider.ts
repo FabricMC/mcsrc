@@ -9,6 +9,7 @@ const declarationSnippets = {
 
 const groupTypes = ["int", "long", "float", "double", "String", "Class"];
 const groupAttributes = ["@scope", "@format", "@flags", "@strict"];
+const scopes = ["package", "class", "method"]
 
 export function blockHeader(model: editor.ITextModel, lineNumber: number): string {
     for (let line = lineNumber - 1; line > 1; line--) {
@@ -51,8 +52,12 @@ export const unpickCompletionProvider = {
             labels = groupTypes;
         } else if (/^[ \t]+@[a-z]*$/.test(beforeCursor) && /^group[ \t]/.test(blockHeader(model, lineNumber))) {
             labels = groupAttributes;
-        } else if (/^[ \t]+(?:param[ \t]+\d+|return)[ \t]+[\w$]*$/.test(beforeCursor)
-                && /^target_method[ \t]/.test(blockHeader(model, lineNumber))) {
+        } else if (/^[ \t]+@scope[ \t]+$/.test(beforeCursor) && /^group[ \t]/.test(blockHeader(model, lineNumber))) {
+            labels = scopes;
+        } else if ((/^[ \t]+(?:param[ \t]+\d+|return)[ \t]+[\w$]*$/.test(beforeCursor)
+                && /^target_method[ \t]/.test(blockHeader(model, lineNumber)))
+                || /^target_field[ \t]+[\w$.]+[ \t]+[\w$<>]+[ \t]+\S+[ \t]+[\w$]*$/.test(beforeCursor)
+                || /^target_annotation[ \t]+[\w$.]+[ \t]+[\w$]*$/.test(beforeCursor)) {
             const groups = model.getValue().matchAll(/^group[ \t]+\w+[ \t]+([a-zA-Z_$][\w$]*)(?=[ \t#\r\n]|$)/gm);
             labels = [...new Set(Array.from(groups, group => group[1]))];
         }
