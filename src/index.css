@@ -81,6 +81,18 @@ html, body, #root {
   width: 4px !important;
 }
 
+/* Temporary Reference highlight (QOL) */
+@keyframes fade-highlight {
+  50% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fade-highlight {
+    animation: fade-highlight 2s ease-in forwards;
+  }
+}
+
 /* Stop icon & text in file tree from wrapping */
 .ant-tree-node-content-wrapper {
     display: flex;
