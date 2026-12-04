@@ -208,7 +208,7 @@ const getMenuItems = (
             key: 'copy-package-unpick-scope',
             label: renderLabel('Copy Package Unpick Scope', `@scope package ${dottedClassNameFromClassName(packagePath)}`),
             onClick: () => {
-                void navigator.clipboard.writeText(`@scope package ${packagePath}`);
+                void navigator.clipboard.writeText(`@scope package ${dottedClassNameFromClassName(packagePath)}`);
                 message.success('Package Unpick Scope copied');
             }
         },
