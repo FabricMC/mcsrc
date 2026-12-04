@@ -27,6 +27,8 @@ import {
     createViewInheritanceAction,
     createCopyPermalinkAction,
     createCopySymbolPermalinkAction,
+    createCopyUnpickTargetAction,
+    createCopyUnpickScopeAction,
     installSymbolContextKeys
 } from './CodeContextActions';
 import {
@@ -147,6 +149,14 @@ const Code = () => {
         const copyQualifiedName = monaco.editor.addEditorAction(
             createCopyQualifiedNameAction(decompileResultRef, classListRef, messageApi)
         );
+        
+        const copyUnpickTarget = monaco.editor.addEditorAction(
+            createCopyUnpickTargetAction(decompileResultRef, classListRef, messageApi)
+        );
+        
+        const copyUnpickScope = monaco.editor.addEditorAction(
+            createCopyUnpickScopeAction(decompileResultRef, classListRef, messageApi)
+        );
 
         const viewAllReferences = monaco.editor.addEditorAction(
             createFindAllReferencesAction(decompileResultRef, classListRef, messageApi, (value) => {
@@ -166,6 +176,8 @@ const Code = () => {
             bytecode.dispose();
             viewInheritance.dispose();
             viewAllReferences.dispose();
+            copyUnpickScope.dispose();
+            copyUnpickTarget.dispose();
             copyQualifiedName.dispose();
             copyMixin.dispose();
             copyAt.dispose();
