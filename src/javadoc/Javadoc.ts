@@ -10,6 +10,7 @@ import {
     type JavadocSource,
     type JavadocTarget,
 } from "./JavadocStorage";
+import { t } from "../i18n/I18n";
 
 export { activeJavadocFile } from "./JavadocState";
 
@@ -32,11 +33,11 @@ export function deactivateJavadocFile() {
 }
 
 export async function saveTokenJavadoc(token: Token, javadoc: JavadocString | undefined, file = activeJavadocFile.value) {
-    if (!file) throw new Error("No Javadoc mapping file selected");
-    if (file !== activeJavadocFile.value) throw new Error("The Javadoc mapping source has changed");
+    if (!file) throw new Error(t("No Javadoc mapping file selected"));
+    if (file !== activeJavadocFile.value) throw new Error(t("The Javadoc mapping source has changed"));
 
     const target = getJavadocTarget(token);
-    if (!target) throw new Error("This token cannot have Javadoc");
+    if (!target) throw new Error(t("This token cannot have Javadoc"));
 
     const previous = getStoredJavadoc(target);
     const next = javadoc?.replace(/\r\n?/g, "\n") || null;

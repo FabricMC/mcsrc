@@ -4,6 +4,7 @@ import { formatDescriptor, parseMethodDescriptor } from "../utils/JavaDescriptor
 import { simpleDottedClassName, type DottedClassName } from "../utils/Names";
 import { blockHeader } from "./UnpickCompletionProvider";
 import { findTargetMethod, parseTargetMethod } from "./UnpickTargetMethod";
+import { t } from "../i18n/I18n";
 
 export interface UnpickSymbols {
     classes(): Promise<ReadonlySet<DottedClassName>>;
@@ -47,7 +48,7 @@ async function completeSymbols(model: editor.ITextModel, { lineNumber, column }:
         const suffix = after.match(/^[\w$]*[ \t]*/)?.[0] ?? "";
         const spacing = suffix.match(/[ \t]+$/)?.[0] ?? " ";
         const command = /^(?:#|$)/.test(after.slice(suffix.length))
-            ? { id: "editor.action.triggerSuggest", title: "Suggest Unpick groups" }
+            ? { id: "editor.action.triggerSuggest", title: t("Suggest Unpick groups") }
             : undefined;
         const { parameterTypes } = parseMethodDescriptor(method.descriptor);
         return {

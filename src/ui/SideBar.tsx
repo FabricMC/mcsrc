@@ -13,6 +13,7 @@ import { focusSearchEvent } from "../logic/Keybinds";
 import { Fragment, useEffect, useRef, type JSX } from "react";
 import { searchQuery, referencesQuery, searchType } from "../logic/State";
 import { ClassIcon, FieldIcon, MethodIcon } from "./intellij-icons";
+import { useT } from '../i18n/I18n';
 
 const SideBar = () => {
     const currentReferenceQuery = useObservable(referencesQuery);
@@ -22,6 +23,7 @@ const SideBar = () => {
     const currentSearchType = useObservable(searchType);
     const focusSearch = useObservable(focusSearchEvent);
     const searchRef = useRef<InputRef>(null);
+    const t = useT();
 
     useEffect(() => {
         if (focusSearch) {
@@ -47,9 +49,9 @@ const SideBar = () => {
         </Flex>;
 
     const searchTypeMenuItems: { value: string, label: JSX.Element; }[] = [
-        { value: "classes", label: makeIconizedLabel("Classes", ClassIcon) },
-        { value: "methods", label: makeIconizedLabel("Methods", MethodIcon) },
-        { value: "fields", label: makeIconizedLabel("Fields", FieldIcon) }
+        { value: "classes", label: makeIconizedLabel(t('Classes'), ClassIcon) },
+        { value: "methods", label: makeIconizedLabel(t('Methods'), MethodIcon) },
+        { value: "fields", label: makeIconizedLabel(t('Fields'), FieldIcon) }
     ];
 
     const onBackClick = () => {
@@ -62,10 +64,10 @@ const SideBar = () => {
             {currentReferenceQuery ? (
                 <>
                     <Button onClick={onBackClick} icon={<ArrowLeftOutlined />} type="text" style={{ alignSelf: "start" }}>
-                        Back
+                        {t('Back')}
                     </Button>
                     <Flex vertical style={{ paddingInline: 8 }}>
-                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>References to</Typography.Text>
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>{t('References to')}</Typography.Text>
                         <Typography.Text strong ellipsis={{ tooltip: true }}>
                             {formatReferenceQuery(currentReferenceQuery)}
                         </Typography.Text>
@@ -76,20 +78,20 @@ const SideBar = () => {
                             includeMethodHierarchy.value = event.target.checked;
                         }}
                         style={{ margin: "8px 8px 0" }}
-                    >Include method hierarchy</Checkbox>}
+                    >{t('Include method hierarchy')}</Checkbox>}
                 </>
             ) : (
                 <Space.Compact block>
                     <Input
                         ref={searchRef}
                         type="search"
-                        placeholder={`Search ${currentSearchType}`}
+                        placeholder={t('Search {0}', currentSearchType)}
                         allowClear
                         onChange={onChange}
                     />
                     <Select
-                        aria-label="Search type"
-                        title={`Search type: ${currentSearchType}`}
+                        aria-label={t('Search type')}
+                        title={t('Search type: {0}', currentSearchType)}
                         value={currentSearchType}
                         options={searchTypeMenuItems}
                         // use the label and not the suffix to have the icon

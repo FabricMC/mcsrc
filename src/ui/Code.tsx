@@ -42,6 +42,7 @@ import {
 import { bytecode } from '../logic/Settings';
 import { selectedFile, diffView, openTabs, selectedLines, initialSymbol, tabHistory, referencesQuery, mobileDrawerOpen } from '../logic/State';
 import { toClassFilePath, toClassName } from '../utils/Names';
+import { useT } from '../i18n/I18n';
 
 const JavadocCode = lazy(() => import('../javadoc/JavadocCode'));
 const IS_ANDROID_CHROME = /Android/.test(navigator.userAgent) && /Chrome/.test(navigator.userAgent);
@@ -69,6 +70,7 @@ const Code = () => {
     const initialSymbolRef = useRef(initialSymbol);
 
     const [messageApi, contextHolder] = message.useMessage();
+    const t = useT();
 
     const [resetViewTrigger, setResetViewTrigger] = useState(false);
 
@@ -404,7 +406,7 @@ const Code = () => {
             indicator={<LoadingOutlined spin />}
             size={"large"}
             spinning={!!decompiling}
-            description="Decompiling..."
+            description={t('Decompiling...')}
             styles={{
                 root: {
                     height: '100%',

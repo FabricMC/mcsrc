@@ -18,6 +18,7 @@ import { toArrayBuffer } from "../../utils/ArrayBuffer";
 import { readJavadocDeclarationMetadata } from "../JavadocStorage";
 import { autoJarIndex } from "../../logic/Settings";
 import { runtimeLibraryClassNames } from "../JavadocLibraryClasses";
+import { useT } from "../../i18n/I18n";
 
 const MIN_EDITOR_HEIGHT = 84;
 const MAX_EDITOR_HEIGHT = 320;
@@ -48,6 +49,7 @@ const JavadocMarkdownEditor = ({
     const model = codeEditor?.getModel();
     const [height, setHeight] = useState(MIN_EDITOR_HEIGHT);
     const darkMode = useObservable(isDarkMode);
+    const t = useT();
 
     useEffect(() => {
         if (!codeEditor) return;
@@ -106,7 +108,7 @@ const JavadocMarkdownEditor = ({
             onChange={onChange}
             theme={darkMode ? "vs-dark" : "vs"}
             options={{
-                ariaLabel: "Javadoc Markdown",
+                ariaLabel: t("Javadoc Markdown"),
                 readOnly,
                 fixedOverflowWidgets: true,
                 minimap: { enabled: false },

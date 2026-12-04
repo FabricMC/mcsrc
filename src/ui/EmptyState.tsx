@@ -4,6 +4,7 @@ import { Card, Typography, Space, Tooltip, theme } from 'antd';
 import { classesList } from "../logic/JarFile";
 import { openCodeTab } from "../logic/tabs";
 import { useObservable } from "../utils/UseObservable";
+import { useT } from '../i18n/I18n';
 
 const { Title, Paragraph } = Typography;
 const { useToken } = theme;
@@ -11,6 +12,7 @@ const { useToken } = theme;
 export const EmptyState = () => {
     const { token } = useToken();
     const outerClasses = useObservable(classesList);
+    const t = useT();
 
     const openRandomClass = () => {
         if (outerClasses && outerClasses.length > 0) {
@@ -25,33 +27,33 @@ export const EmptyState = () => {
     const features = [
         {
             icon: <LinkOutlined style={{ fontSize: "18px", color: "#722ed1" }} />,
-            title: "Version Comparison",
-            description: "Select \"Compare\" in the version selection dropdown to compare two versions side by side and see what changed"
+            title: t('Version Comparison'),
+            description: t('Select "Compare" in the version selection dropdown to compare two versions side by side and see what changed')
         },
         {
             icon: <BranchesOutlined style={{ fontSize: "18px", color: "#eb2f96" }} />,
-            title: "Inheritance Visualization",
-            description: "Right-click anywhere in the class view and select 'Show Inheritance Hierarchy' to see a visual graph of the class's inheritance tree"
+            title: t('Inheritance Visualization'),
+            description: t("Right-click anywhere in the class view and select 'Show Inheritance Hierarchy' to see a visual graph of the class's inheritance tree")
         },
         {
             icon: <SearchOutlined style={{ fontSize: "18px", color: "#52c41a" }} />,
-            title: "Find References",
-            description: "Right-click on any declaration and select 'Find References' to see a list of all places that reference that class, method, or field"
+            title: t('Find References'),
+            description: t("Right-click on any declaration and select 'Find References' to see a list of all places that reference that class, method, or field")
         },
         {
             icon: <AimOutlined style={{ fontSize: "18px", color: "#1890ff" }} />,
-            title: "Go to Declaration",
-            description: "Ctrl/Cmd + Click or right click and select 'Go to Declaration' on any class, method, or field to jump to its declaration site"
+            title: t('Go to Declaration'),
+            description: t("Ctrl/Cmd + Click or right click and select 'Go to Declaration' on any class, method, or field to jump to its declaration site")
         },
         {
             icon: <CopyOutlined style={{ fontSize: "18px", color: "#faad14" }} />,
-            title: "Mixin / Class Tweaker String",
-            description: "Right-click on any class, method, or field and select 'Copy Mixin Target' or 'Copy Class Tweaker Target' to copy a string you can use in your mixin or class tweaker configs"
+            title: t('Mixin / Class Tweaker String'),
+            description: t("Right-click on any class, method, or field and select 'Copy Mixin Target' or 'Copy Class Tweaker Target' to copy a string you can use in your mixin or class tweaker configs")
         },
         {
             icon: <CodeOutlined style={{ fontSize: "18px", color: "#f5222d" }} />,
-            title: "Bytecode View",
-            description: "In the settings menu enable \"Show Bytecode\" to see the java bytecode for the current class"
+            title: t('Bytecode View'),
+            description: t('In the settings menu enable "Show Bytecode" to see the java bytecode for the current class')
         }
     ];
 
@@ -70,7 +72,7 @@ export const EmptyState = () => {
             <Space orientation="vertical" size="large" align="center" style={{ padding: "2rem", margin: "auto" }}>
                 <img
                     src="/mcsrc_favicon.svg"
-                    alt="mcsrc logo"
+                    alt={t('mcsrc logo')}
                     style={{
                         width: "120px",
                         height: "120px"
@@ -84,7 +86,7 @@ export const EmptyState = () => {
                     textAlign: "center",
                     fontWeight: "500",
                 }}>
-                    mcsrc.dev is a browser-based tool for viewing decompiled Minecraft Java Edition source code
+                    {t('mcsrc.dev is a browser-based tool for viewing decompiled Minecraft Java Edition source code')}
                 </Paragraph>
 
                 <Paragraph style={{
@@ -93,7 +95,7 @@ export const EmptyState = () => {
                     color: token.colorTextTertiary,
                     textAlign: "center"
                 }}>
-                    Select a file from the tree on the left to get started, or{" "}
+                    {t('Select a file from the tree on the left to get started, or')}{" "}
                     <a
                         onClick={openRandomClass}
                         style={{
@@ -102,7 +104,7 @@ export const EmptyState = () => {
                             textDecoration: "underline"
                         }}
                     >
-                        open a random class
+                        {t('open a random class')}
                     </a>
                 </Paragraph>
 
@@ -120,7 +122,7 @@ export const EmptyState = () => {
                             marginBottom: "1rem",
                             color: token.colorTextHeading
                         }}>
-                            How It Works
+                            {t('How It Works')}
                         </Title>
                         <ul style={{
                             margin: 0,
@@ -128,10 +130,10 @@ export const EmptyState = () => {
                             color: token.colorTextSecondary,
                             lineHeight: "1.8"
                         }}>
-                            <li>The Minecraft jar is downloaded directly from Mojang's servers to your device when you use this tool.</li>
-                            <li>Decompilation happens entirely in your browser</li>
-                            <li>No Minecraft code or bytecode is redistributed by this website</li>
-                            <li>Powered by the <a href="https://github.com/Vineflower/vineflower" target="_blank" rel="noreferrer" style={{ color: token.colorPrimary }}>Vineflower</a> decompiler via the <a href="https://www.npmjs.com/package/@run-slicer/vf" target="_blank" rel="noreferrer" style={{ color: token.colorPrimary }}>@run-slicer/vf</a> project</li>
+                            <li>{t("The Minecraft jar is downloaded directly from Mojang's servers to your device when you use this tool.")}</li>
+                            <li>{t('Decompilation happens entirely in your browser')}</li>
+                            <li>{t('No Minecraft code or bytecode is redistributed by this website')}</li>
+                            <li>{t('Powered by the')} <a href="https://github.com/Vineflower/vineflower" target="_blank" rel="noreferrer" style={{ color: token.colorPrimary }}>Vineflower</a> {t('decompiler via the')} <a href="https://www.npmjs.com/package/@run-slicer/vf" target="_blank" rel="noreferrer" style={{ color: token.colorPrimary }}>@run-slicer/vf</a> {t('project')}</li>
                         </ul>
                     </Card>
 
@@ -141,7 +143,7 @@ export const EmptyState = () => {
                             marginBottom: "1rem",
                             color: token.colorTextHeading
                         }}>
-                            Features
+                            {t('Features')}
                         </Title>
                         <div style={{
                             display: "grid",
@@ -205,7 +207,7 @@ export const EmptyState = () => {
                     }}
                 >
                     <GithubOutlined style={{ fontSize: "20px" }} />
-                    Star on GitHub
+                    {t('Star on GitHub')}
                 </a>
             </Space>
         </div>

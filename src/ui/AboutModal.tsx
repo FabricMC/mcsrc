@@ -3,12 +3,14 @@ import { useState } from "react";
 import { agreedEula } from "../logic/Settings";
 import { useObservable } from "../utils/UseObservable";
 import { BehaviorSubject } from "rxjs";
+import { useT } from '../i18n/I18n';
 
 export const aboutModalOpen = new BehaviorSubject<boolean>(false);
 
 const AboutModal = () => {
     const accepted = useObservable(agreedEula.observable);
     const isModalOpen = useObservable(aboutModalOpen);
+    const t = useT();
 
     // Open modal automatically if EULA not accepted
     useState(() => {
@@ -27,13 +29,13 @@ const AboutModal = () => {
 
     return (
         <Modal
-            title="About mcsrc.dev"
+            title={t('About mcsrc.dev')}
             closable={accepted}
             open={isModalOpen}
             onCancel={handleCancel}
             footer={null}
         >
-            <p>NOTE! This website is not redistributing any Minecraft code or compiled bytecode. The minecraft jar is downloaded directly from Mojang's servers to your device when you use this tool. Check your browser's network requests!</p>
+            <p>{t("NOTE! This website is not redistributing any Minecraft code or compiled bytecode. The minecraft jar is downloaded directly from Mojang's servers to your device when you use this tool. Check your browser's network requests!")}</p>
             <Eula onAccept={() => aboutModalOpen.next(false)} />
         </Modal>
     );
@@ -41,6 +43,7 @@ const AboutModal = () => {
 
 const Eula = ({ onAccept }: { onAccept: () => void; }) => {
     const accepted = useObservable(agreedEula.observable);
+    const t = useT();
 
     if (accepted) {
         return <></>;
@@ -53,7 +56,7 @@ const Eula = ({ onAccept }: { onAccept: () => void; }) => {
                 onAccept();
             }
         }}>
-            I agree to the Minecraft <a href="https://www.minecraft.net/en-us/eula" target="_blank" rel="noreferrer">EULA</a> before using this website.
+            {t('I agree to the Minecraft')}{' '}<a href="https://www.minecraft.net/en-us/eula" target="_blank" rel="noreferrer">EULA</a>{' '}{t('before using this website.')}
         </Checkbox>);
 };
 

@@ -5,6 +5,7 @@ import { getMarkdownContext } from './JavadocReference';
 import { readJavadocBlockTags, type JavadocBlockTag } from './JavadocBlockTags';
 import { escapeSnippet, getCompletionRange, type CompletionRange } from './JavadocCompletionUtils';
 import { classFilterText, completionName, displayName, isSuggestibleClass, sourceName } from './JavadocSymbols';
+import { t } from '../../i18n/I18n';
 
 interface TagContext {
     kind: 'tag' | 'parameter' | 'exception';
@@ -33,22 +34,22 @@ interface TagDefinition {
 }
 
 const commonTags: TagDefinition[] = [
-    { name: 'since', content: ' ${1:version}', detail: 'Specify when this API was introduced' },
-    { name: 'deprecated', content: ' ${1:reason and replacement}', detail: 'Explain deprecation and suggest a replacement' },
-    { name: 'see', content: ' ${1:Type#member}', detail: 'Reference a related API', repeatable: true },
-    { name: 'apiNote', content: '\n${1:description}', detail: 'Add API usage guidance' },
-    { name: 'hidden', content: '', detail: 'Exclude this declaration from generated documentation' },
+    { name: 'since', content: ' ${1:version}', detail: t('Specify when this API was introduced') },
+    { name: 'deprecated', content: ' ${1:reason and replacement}', detail: t('Explain deprecation and suggest a replacement') },
+    { name: 'see', content: ' ${1:Type#member}', detail: t('Reference a related API'), repeatable: true },
+    { name: 'apiNote', content: '\n${1:description}', detail: t('Add API usage guidance') },
+    { name: 'hidden', content: '', detail: t('Exclude this declaration from generated documentation') },
 ];
 
 const methodTags: TagDefinition[] = [
-    { name: 'throws', content: ' ${1:Exception} ${2:description}', detail: 'Document when an exception is thrown', repeatable: true },
-    { name: 'implSpec', content: '\n${1:description}', detail: 'Describe implementation requirements' },
-    { name: 'implNote', content: '\n${1:description}', detail: 'Describe this implementation' },
+    { name: 'throws', content: ' ${1:Exception} ${2:description}', detail: t('Document when an exception is thrown'), repeatable: true },
+    { name: 'implSpec', content: '\n${1:description}', detail: t('Describe implementation requirements') },
+    { name: 'implNote', content: '\n${1:description}', detail: t('Describe this implementation') },
 ];
 
 const classTags: TagDefinition[] = [
-    { name: 'author', content: ' ${1:name}', detail: 'Credit an author', repeatable: true },
-    { name: 'version', content: ' ${1:version}', detail: 'Specify the API version' },
+    { name: 'author', content: ' ${1:name}', detail: t('Credit an author'), repeatable: true },
+    { name: 'version', content: ' ${1:version}', detail: t('Specify the API version') },
 ];
 
 function getTagContext(model: editor.ITextModel, position: Position): TagContext | null {
@@ -117,7 +118,7 @@ function createNamedTagSuggestions(tag: 'param' | 'throws', names: string[], con
     if (context.kind === 'tag' && context.hasDescription) {
         if (tag === 'throws' || names.length === 0) return [];
 
-        return [{ label: '@param', insertText: '@param$0', detail: 'Document a parameter' }];
+        return [{ label: '@param', insertText: '@param$0', detail: t('Document a parameter') }];
     }
     return names.map(name => {
         if (tag === 'throws' && name.startsWith('java.lang.')) {
@@ -125,11 +126,11 @@ function createNamedTagSuggestions(tag: 'param' | 'throws', names: string[], con
         }
         const label = context.kind === 'tag' ? `@${tag} ${name}` : name;
         const description = context.hasDescription ? '' : ' ${1:description}';
-        let detail = 'Document a parameter';
+        let detail = t('Document a parameter');
         if (tag === 'throws') {
-            detail = 'Document a declared exception';
+            detail = t('Document a declared exception');
         } else if (name.startsWith('<')) {
-            detail = 'Document a type parameter';
+            detail = t('Document a type parameter');
         }
         return { label, insertText: `${escapeSnippet(label)}${description}$0`, detail };
     });
@@ -138,7 +139,7 @@ function createNamedTagSuggestions(tag: 'param' | 'throws', names: string[], con
 function createTagSuggestions(declaration: JavadocDeclaration, documented: DocumentedTags, context: TagContext): TagSuggestion[] {
     const definitions: TagDefinition[] = [];
     if (declaration.returnsValue) {
-        definitions.push({ name: 'return', content: ' ${1:description}', detail: 'Describe the returned value' });
+        definitions.push({ name: 'return', content: ' ${1:description}', detail: t('Describe the returned value') });
     }
     if (declaration.type === 'method') {
         definitions.push(...methodTags);

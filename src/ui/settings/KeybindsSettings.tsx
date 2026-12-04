@@ -4,13 +4,17 @@ import { useEffect, type FC } from "react";
 import { capturingKeybind, rawKeydownEvent } from "../../logic/Keybinds";
 import { focusSearch, showStructure, type KeybindSetting, type KeybindValue } from "../../logic/Settings";
 import { useObservable } from "../../utils/UseObservable";
+import { useT } from '../../i18n/I18n';
 
-const KeybindsSettings = () => (
-    <Flex vertical gap="large">
-        <KeybindOption setting={focusSearch} title="Focus search" description="Move the cursor to the sidebar search box to find a class, method, or field." captureId="focus_search" />
-        <KeybindOption setting={showStructure} title="Show structure" description="Open an outline of the current class to jump to its fields and methods." captureId="show_structure" />
-    </Flex>
-);
+const KeybindsSettings = () => {
+    const t = useT();
+    return (
+        <Flex vertical gap="large">
+            <KeybindOption setting={focusSearch} title={t('Focus search')} description={t('Move the cursor to the sidebar search box to find a class, method, or field.')} captureId="focus_search" />
+            <KeybindOption setting={showStructure} title={t('Show structure')} description={t('Open an outline of the current class to jump to its fields and methods.')} captureId="show_structure" />
+        </Flex>
+    );
+};
 
 interface KeybindOptionProps {
     setting: KeybindSetting;
@@ -20,6 +24,7 @@ interface KeybindOptionProps {
 }
 
 const KeybindOption: FC<KeybindOptionProps> = ({ setting, title, description, captureId }) => {
+    const t = useT();
     const value = useObservable(setting.observable);
     const capturing = useObservable(capturingKeybind);
     const isCapturing = capturing === captureId;
@@ -60,7 +65,7 @@ const KeybindOption: FC<KeybindOptionProps> = ({ setting, title, description, ca
     };
 
     const formatKeybind = (keybind: KeybindValue | undefined): string => {
-        if (!keybind) return 'Not set';
+        if (!keybind) return t('Not set');
         return keybind.split('+').map(k => {
             if (k == ' ') return '<space>';
             const key = k.trim();
@@ -76,18 +81,18 @@ const KeybindOption: FC<KeybindOptionProps> = ({ setting, title, description, ca
             </Flex>
             <Space.Compact style={{ flexShrink: 0 }}>
                 <Button
-                    aria-label={`Change ${title.toLowerCase()} shortcut`}
+                    aria-label={t('Change {0} shortcut', title.toLowerCase())}
                     aria-describedby={`${captureId}-description`}
                     onClick={startCapture}
                     type={isCapturing ? 'primary' : 'default'}
                 >
-                    {isCapturing ? 'Press keys...' : formatKeybind(value)}
+                    {isCapturing ? t('Press keys...') : formatKeybind(value)}
                 </Button>
-                <Tooltip title="Reset to default">
+                <Tooltip title={t('Reset to default')}>
                     <Button
                         icon={<UndoOutlined aria-hidden="true" />}
                         onClick={() => setting.reset()}
-                        aria-label={`Reset ${title.toLowerCase()} shortcut`}
+                        aria-label={t('Reset {0} shortcut', title.toLowerCase())}
                     />
                 </Tooltip>
             </Space.Compact>

@@ -5,9 +5,11 @@ import React, { useEffect, useRef, useState } from "react";
 import { openTabs, openTab } from "../logic/State";
 import { HierarchyIcon } from "./intellij-icons";
 import { withoutClassExtension } from "../utils/Names";
+import { useT } from '../i18n/I18n';
 
 export const TabsComponent = () => {
     // variables - tabs
+    const t = useT();
     const activeKey = useObservable(openTab)?.key;
     const tabs = useObservable(openTabs);
     const tabRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -273,7 +275,7 @@ export const TabsComponent = () => {
                             e.currentTarget.style.background = "transparent";
                         }}
                     >
-                        Close Other Tabs
+                        {t('Close Other Tabs')}
                     </div>
                 </div>
             )}

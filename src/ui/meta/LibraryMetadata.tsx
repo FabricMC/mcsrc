@@ -4,6 +4,7 @@ import { compareLibraryVersion, libraryVersions, type LibraryVersionChange, type
 import type { Json, Manifest } from "../../logic/MinecraftApi";
 import MetadataValue from "./MetadataValue";
 import JsonBlock from "./JsonBlock";
+import { useT } from '../../i18n/I18n';
 
 const highlightTypes: Record<LibraryVersionChange | MetadataRow["status"], ComponentProps<typeof Typography.Text>["type"]> = {
     major: "danger",
@@ -51,6 +52,7 @@ export function LibrarySummary({ value, other, status }: { value: Json | undefin
 }
 
 export function LibraryDetails({ value }: { value: Json | undefined }) {
+    const t = useT();
     const entries = Array.isArray(value)
         ? value.filter((entry): entry is Manifest => entry !== null && typeof entry === "object" && !Array.isArray(entry))
         : [];
@@ -63,7 +65,7 @@ export function LibraryDetails({ value }: { value: Json | undefined }) {
                 const classifier = String(entry.name).split(":").slice(3).join(":");
                 return (
                     <Flex vertical gap="small" key={index}>
-                        <Typography.Text strong>{classifier || "Main"}</Typography.Text>
+                        <Typography.Text strong>{classifier || t('Main')}</Typography.Text>
                         <JsonBlock value={entry} />
                     </Flex>
                 );

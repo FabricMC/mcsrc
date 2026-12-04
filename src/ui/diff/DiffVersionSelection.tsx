@@ -6,14 +6,16 @@ import VersionSelector from "../VersionSelector";
 import { swapDiffSelectionSideIfPresent } from "../../logic/State";
 import { useObservable } from "../../utils/UseObservable";
 import VersionComparisonMenu from "../VersionComparisonMenu";
+import { useT } from '../../i18n/I18n';
 
 const DiffVersionSelection = () => {
+    const t = useT();
     const versions = useObservable(minecraftVersions) ?? [];
 
     return (
         <Flex align="center" gap={8}>
             <VersionSelector selectedVersion={getLeftDiff().selectedVersion} minWidth={96} />
-            <Tooltip title="Swap versions (right-click for common comparisons)">
+            <Tooltip title={t('Swap versions (right-click for common comparisons)')}>
                 <VersionComparisonMenu
                     versions={versions}
                     onSelect={({ left, right }) => {
@@ -22,7 +24,7 @@ const DiffVersionSelection = () => {
                     }}
                 >
                     <Button
-                        aria-label="Swap versions"
+                        aria-label={t('Swap versions')}
                         icon={<SwapOutlined />}
                         size="small"
                         onClick={() => {

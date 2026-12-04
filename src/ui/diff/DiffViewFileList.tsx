@@ -16,6 +16,7 @@ import { pendingDiffJump } from "./DiffNavigation";
 import { withoutClassExtension, type ClassFilePath } from "../../utils/Names";
 import { sortDiff } from "../../logic/Settings.ts";
 import { DiffSortButton } from "./DiffViewActions";
+import { useT } from '../../i18n/I18n';
 
 const statusColors: Record<ChangeState, string> = {
     modified: "gold",
@@ -32,6 +33,7 @@ interface DiffEntry {
 }
 
 const DiffViewFileList = () => {
+    const t = useT();
     const onChange: SearchProps["onChange"] = (event) => {
         searchQuery.next(event.target.value);
     };
@@ -41,8 +43,8 @@ const DiffViewFileList = () => {
             <Flex gap={8} align="center" style={{ padding: "0px 8px 8px" }}>
                 <Input.Search
                     allowClear
-                    placeholder="Search"
-                    aria-label="Search changed files"
+                    placeholder={t('Search')}
+                    aria-label={t('Search changed files')}
                     onChange={onChange}
                 />
                 <DiffSortButton />
@@ -54,6 +56,7 @@ const DiffViewFileList = () => {
 };
 
 const DiffChangedFiles = () => {
+    const t = useT();
     const entries = useMemo(() => combineLatest([getDiffChanges(), searchQuery, sortDiff.observable]).pipe(
         map(([changesMap, query, sortByChange]) => {
             const files = query ? performSearch(query, [...changesMap.keys()]) : [...changesMap.keys()];
@@ -85,7 +88,7 @@ const DiffChangedFiles = () => {
             <Flex flex={1} align="center" justify="center">
                 <Empty
                     image={Empty.PRESENTED_IMAGE_SIMPLE}
-                    description={query?.trim() ? "No matching files" : "No changed files"}
+                    description={query?.trim() ? t('No matching files') : t('No changed files')}
                 />
             </Flex>
         );
@@ -93,7 +96,7 @@ const DiffChangedFiles = () => {
 
     return (
         <div
-            aria-label="Changed files"
+            aria-label={t('Changed files')}
             className="diff-file-list"
             role="list"
             style={{ flex: 1, minHeight: 0, overflow: "auto", borderInlineEnd: 0 }}
@@ -177,8 +180,9 @@ const DiffFileRow = memo(({ entry, selected, disabled }: DiffFileRowProps) => {
 });
 
 const DiffLineCounts = ({ info }: { info: ChangeInfo; }) => {
+    const t = useT();
     if (info.state === "modified" && info.additions === 0 && info.deletions === 0) {
-        return <span style={noLineChangesStyle}>No line changes</span>;
+        return <span style={noLineChangesStyle}>{t('No line changes')}</span>;
     }
 
     return (
