@@ -1,8 +1,7 @@
-import { test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { setupTest, waitForDecompiledContent } from "./test-utils";
 
-test("updates the open Java source after editing an Unpick file", async ({ page, browserName }) => {
-    test.skip(browserName !== "chromium", "The Annotater directory picker is a Chromium feature");
+async function openUnpickProject(page: Page) {
     await setupTest(page);
     await page.goto("/");
 
@@ -25,7 +24,9 @@ test("updates the open Java source after editing an Unpick file", async ({ page,
             runtimeLibraries: "libs",
             unpickDefinitions: "unpick",
         }));
-        await writeFile(definitions, "distance.unpick", "invalid\n");
+        const rendering = await definitions.getDirectoryHandle("rendering", { create: true });
+        await writeFile(rendering, "distance.unpick", "invalid\n");
+        await writeFile(definitions, "root.unpick", "unpick v4\n");
         const runtimeJar = await fetch("/test-data/dummy2.jar");
         await writeFile(libraries, "runtime.jar", await runtimeJar.blob());
 
@@ -40,7 +41,12 @@ test("updates the open Java source after editing an Unpick file", async ({ page,
     await waitForDecompiledContent(page, "return 12;");
 
     await page.getByRole("button", { name: "Unpick editor" }).click();
-    const pane = page.getByRole("region", { name: "Unpick definitions" });
+    return page.getByRole("region", { name: "Unpick definitions" });
+}
+
+test("updates the open Java source after editing a nested Unpick file", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "The Annotater directory picker is a Chromium feature");
+    const pane = await openUnpickProject(page);
     await pane.locator(".view-lines").click();
     await page.keyboard.press("Control+a");
     await page.keyboard.insertText([
@@ -56,4 +62,40 @@ test("updates the open Java source after editing an Unpick file", async ({ page,
     await page.keyboard.insertText("\n    return distance");
 
     await waitForDecompiledContent(page, "return 6 + 6;");
+});
+
+test("creates nested Unpick folders and manages files from the tree", async ({ page, browserName }) => {
+    test.skip(browserName !== "chromium", "The Annotater directory picker is a Chromium feature");
+    const pane = await openUnpickProject(page);
+    const tree = pane.getByRole("tree", { name: "Unpick files" });
+    await pane.getByRole("button", { name: "Select top level" }).click();
+
+    await pane.getByRole("button", { name: "New folder" }).click();
+    const folderName = pane.getByRole("textbox", { name: "New Unpick folder name" });
+    await folderName.fill("constants");
+    await folderName.press("Enter");
+
+    await tree.getByText("root.unpick", { exact: true }).click();
+    await tree.getByText("constants", { exact: true }).click({ button: "right" });
+    await page.getByRole("menu", { name: "constants", exact: true }).getByRole("menuitem", { name: "New folder" }).click();
+    await folderName.fill("blocks");
+    await folderName.press("Enter");
+
+    await tree.getByText("blocks", { exact: true }).click({ button: "right" });
+    await page.getByRole("menu", { name: "constants/blocks", exact: true }).getByRole("menuitem", { name: "New file" }).click();
+    const fileName = pane.getByRole("textbox", { name: "New Unpick file name" });
+    await fileName.fill("flags");
+    await fileName.press("Enter");
+
+    await tree.getByText("flags.unpick", { exact: true }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Rename file" }).click();
+    const rename = pane.getByRole("textbox", { name: "Rename Unpick file name" });
+    await rename.fill("values");
+    await rename.press("Enter");
+
+    await pane.getByRole("button", { name: "Refresh files" }).click();
+    await tree.getByText("distance.unpick", { exact: true }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Delete file" }).click();
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(tree.getByRole("treeitem")).toHaveText(["constants", "blocks", "values.unpick", "rendering", "root.unpick"]);
 });

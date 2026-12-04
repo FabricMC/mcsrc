@@ -2,6 +2,7 @@ import { useMonaco } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BehaviorSubject, concatMap, debounce, firstValueFrom, fromEvent, merge, Subject, timer } from "rxjs";
+import { getDirectory } from "../javadoc/DirectoryFiles";
 import { javadocRuntimeLibraries } from "../javadoc/JavadocLibraryClasses";
 import { activeJavadocFile } from "../javadoc/JavadocState";
 import { getUnpickValidationBridge, type JavadocDirectorySource } from "../javadoc/JavadocStorage";
@@ -9,7 +10,7 @@ import { minecraftJar, type MinecraftJar } from "../logic/MinecraftApi";
 import { selectedMinecraftVersion } from "../logic/State";
 import { useObservable } from "../utils/UseObservable";
 import { validateUnpickDefinitions, type UnpickDefinition } from "./UnpickDefinitions";
-import { changeUnpickFile, readUnpickFiles } from "./UnpickFiles";
+import { changeUnpickFile, parentPath, readUnpickFiles, renameUnpickFile } from "./UnpickFiles";
 import { useUnpickMethodWarnings } from "./UnpickMethodWarnings";
 import { useUnpickSymbolCompletion } from "./useUnpickSymbolCompletion";
 
@@ -25,6 +26,12 @@ interface ValidationError {
         lineNumber: number | null;
         columnNumber: number | null;
     };
+}
+
+interface NameEdit {
+    kind: "file" | "directory";
+    name: string;
+    originalPath?: string;
 }
 
 function syntaxMarkers(
@@ -64,8 +71,9 @@ export function useUnpickEditor(source: JavadocDirectorySource, directory: FileS
     const [error, setError] = useState<string>();
     const [validationError, setValidationError] = useState<ValidationError>();
     const [files, setFiles] = useState<UnpickDefinition[]>([]);
+    const [directories, setDirectories] = useState<string[]>([]);
     const [selectedPath, setSelectedPath] = useState<string>();
-    const [newName, setNewName] = useState<string>();
+    const [nameEdit, setNameEdit] = useState<NameEdit>();
     const [model, setModel] = useState<editor.ITextModel | null>(null);
     const monaco = useMonaco();
     useUnpickSymbolCompletion(monaco, model);
@@ -78,6 +86,7 @@ export function useUnpickEditor(source: JavadocDirectorySource, directory: FileS
     const saveError = useObservable(failedWrites).values().next().value;
     const loadedJar = useRef<MinecraftJar>(undefined);
     const selected = files.find(file => file.path === selectedPath);
+    const folder = selected ? parentPath(selected.path) : selectedPath ?? "";
     const unsaved = !!saveError || files.some(file => file.content !== diskContents.get(file.path));
 
     useEffect(() => {
@@ -161,11 +170,15 @@ export function useUnpickEditor(source: JavadocDirectorySource, directory: FileS
     };
 
     const readDirectory = async () => {
-        const latest = await readUnpickFiles(directory);
+        const folders: string[] = [];
+        const latest = await readUnpickFiles(directory, folders);
         failedWrites.next(new Map());
         savedContents.next(new Map(latest.map(file => [file.path, file.content])));
         setFiles(latest);
-        setSelectedPath(path => latest.some(file => file.path === path) ? path : latest[0]?.path);
+        setDirectories(folders);
+        setSelectedPath(path => path !== undefined && (path === "" || folders.includes(path) || latest.some(file => file.path === path))
+            ? path
+            : latest[0]?.path ?? "");
         await validate(latest);
     };
 
@@ -215,37 +228,62 @@ export function useUnpickEditor(source: JavadocDirectorySource, directory: FileS
         }));
     };
 
-    const createFile = () => run(async () => {
-        const name = newName?.trim().replace(/\.unpick$/, "");
-        if (!name || name === "." || name === ".." || /[/\\:]/.test(name)) {
-            throw new Error("Enter a file name without a directory path.");
-        }
-        const path = `${name}.unpick`;
-        const content = "unpick v4\n";
-        await changeUnpickFile(directory, path, undefined, content);
-        savedContents.next(new Map(savedContents.value).set(path, content));
-        setFiles(files => [...files, { path, content }].sort((a, b) => a.path.localeCompare(b.path)));
-        setNewName(undefined);
-        setSelectedPath(path);
-        await validate();
-    });
+    const submitName = () => {
+        if (!nameEdit) return;
+        run(async () => {
+            const { kind, originalPath } = nameEdit;
+            const isFile = kind === "file";
+            const input = nameEdit.name.trim();
+            const baseName = isFile ? input.replace(/\.unpick$/, "") : input;
+            if (!baseName || baseName === "." || baseName === ".." || /[/\\:\0]/.test(baseName)) {
+                throw new Error(isFile ? "Enter a valid file name." : "Enter a valid folder name.");
+            }
+            const name = isFile ? baseName + ".unpick" : baseName;
+            const path = folder ? folder + "/" + name : name;
+            if (!isFile) {
+                const parent = await getDirectory(directory, folder);
+                await parent.getDirectoryHandle(name, { create: true });
+                setDirectories(folders => folders.includes(path) ? folders : [...folders, path]);
+            } else if (path !== originalPath) {
+                const nextContents = new Map(savedContents.value);
+                const content = originalPath ? nextContents.get(originalPath) : "unpick v4\n";
+                if (content === undefined || (originalPath && failedWrites.value.has(originalPath))) {
+                    throw new Error("Save or discard unsaved changes first.");
+                }
+                if (originalPath) {
+                    await renameUnpickFile(directory, originalPath, path, content);
+                    nextContents.delete(originalPath);
+                } else {
+                    await changeUnpickFile(directory, path, undefined, content);
+                }
+                nextContents.set(path, content);
+                savedContents.next(nextContents);
+                setFiles(files => [...files.filter(file => file.path !== originalPath), { path, content }]
+                    .sort((a, b) => a.path.localeCompare(b.path)));
+            }
+            setSelectedPath(path);
+            setNameEdit(undefined);
+            if (isFile && path !== originalPath) await validate();
+        });
+    };
 
     const deleteFile = (path: string) => run(async () => {
-        const previous = savedContents.value.get(path);
-        await changeUnpickFile(directory, path, previous, undefined);
+        await changeUnpickFile(directory, path, savedContents.value.get(path), undefined);
         clearSaveError(path);
         const remaining = new Map(savedContents.value);
         remaining.delete(path);
         savedContents.next(remaining);
         setFiles(files => files.filter(file => file.path !== path));
-        setSelectedPath(current => current === path ? files.find(file => file.path !== path)?.path : current);
+        setSelectedPath(current => current === path
+            ? files.find(file => file.path !== path && parentPath(file.path) === parentPath(path))?.path ?? parentPath(path)
+            : current);
         await validate();
     });
 
-    const selectFile = (path: string) => {
+    const selectEntry = (path: string) => {
         flushEdits.next();
         setSelectedPath(path);
-        setNewName(undefined);
+        setNameEdit(undefined);
     };
 
     const invalidFile = validationError?.location?.file;
@@ -259,15 +297,17 @@ export function useUnpickEditor(source: JavadocDirectorySource, directory: FileS
             invalid: file.path === invalidFile?.path && file.content === invalidFile.content,
             unsaved: diskContents.get(file.path) !== file.content,
         })),
+        folders: [...directories].sort((a, b) => a.localeCompare(b)),
+        selectedPath,
         selected,
-        newName,
-        setNewName,
+        nameEdit,
+        setNameEdit,
         setModel,
-        selectFile,
+        selectEntry,
         refresh,
         discardDrafts,
         saveEdit,
-        createFile,
+        submitName,
         deleteFile,
     };
 }

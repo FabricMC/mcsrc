@@ -83,10 +83,11 @@ export async function readJavadocDeclarationMetadata(classBytes: ArrayBuffer, me
     return mappingsBridge.getDeclarationMetadata(classBytes, methodName, descriptor);
 }
 
-export async function readJavadocFile(handle: FileSystemFileHandle): Promise<JavadocFileSource> {
+export async function readJavadocFile(handle: FileSystemFileHandle, checkCurrent?: () => void): Promise<JavadocFileSource> {
     const selectedFile = await handle.getFile();
     const data = await selectedFile.arrayBuffer();
     const mappingsBridge = await getBridge();
+    checkCurrent?.();
 
     if (data.byteLength === 0 && !handle.name.toLowerCase().endsWith(".tiny")) {
         mappingsBridge.resetJavadocs();
@@ -101,17 +102,24 @@ export async function readJavadocFile(handle: FileSystemFileHandle): Promise<Jav
     return { kind: "file", handle, format };
 }
 
-export async function readJavadocDirectory(handle: FileSystemDirectoryHandle): Promise<JavadocDirectorySource> {
+export async function readJavadocDirectory(handle: FileSystemDirectoryHandle, checkCurrent?: () => void): Promise<JavadocDirectorySource> {
     const mappingFiles = await collectFiles(handle, ".mapping");
     const mappingsBridge = await getBridge();
+    const snapshots = [];
+    for (const { handle, path } of mappingFiles) {
+        checkCurrent?.();
+        snapshots.push({ path, data: await (await handle.getFile()).arrayBuffer() });
+    }
+
+    // The bridge has one pending directory import, so keep parsing and committing synchronous.
+    checkCurrent?.();
     const files = new Map<string, string[]>();
     mappingsBridge.beginJavadocDirectory();
 
     try {
-        for (const mappingFile of mappingFiles) {
-            const data = await (await mappingFile.handle.getFile()).arrayBuffer();
-            const owner = mappingsBridge.readJavadocDirectoryFile(data, mappingFile.path.join("/"));
-            files.set(owner, mappingFile.path);
+        for (const { data, path } of snapshots) {
+            const owner = mappingsBridge.readJavadocDirectoryFile(data, path.join("/"));
+            files.set(owner, path);
         }
 
         mappingsBridge.finishJavadocDirectory();
