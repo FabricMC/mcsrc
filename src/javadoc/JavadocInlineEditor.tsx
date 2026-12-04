@@ -7,7 +7,7 @@ import { getTokenLocation, type Token } from "../logic/Tokens";
 import type { DecompileResult } from "../workers/decompile/types";
 import { useObservable } from "../utils/UseObservable";
 import { activeJavadocToken, getJavadocForToken } from "./Javadoc";
-import { getJavadocDraft } from "./JavadocAutosave";
+import { getJavadocDraft, prepareJavadocDraft } from "./JavadocAutosave";
 import JavadocMarkdownEditor from "./editor/JavadocMarkdownEditor";
 
 interface InlineHost {
@@ -160,15 +160,30 @@ const JavadocInlineEditor = ({ codeEditor, result }: {
     const [closing, setClosing] = useState(false);
 
     useEffect(() => {
-        if (!token || !result.tokens.includes(token) || codeEditor.getModel()?.getValue() !== result.source) {
+        const model = codeEditor.getModel();
+        if (!token || !result.tokens.includes(token) || model?.getValue() !== result.source) {
             setHost(null);
             return;
         }
 
-        setClosing(false);
-        const inlineHost = createInlineHost(codeEditor, result, token, () => setClosing(true));
-        setHost(inlineHost);
-        return () => inlineHost.dispose();
+        let disposed = false;
+        let inlineHost: InlineHost | undefined;
+        const isEditing = () => !disposed && activeJavadocToken.value === token && codeEditor.getModel() === model;
+        void prepareJavadocDraft(token, isEditing).then(ready => {
+            if (!ready || !isEditing()) return;
+            setClosing(false);
+            inlineHost = createInlineHost(codeEditor, result, token, () => setClosing(true));
+            setHost(inlineHost);
+        }).catch(error => {
+            if (!isEditing() || (error instanceof DOMException && error.name === "AbortError")) return;
+            activeJavadocToken.next(null);
+            const detail = error instanceof Error ? " " + error.message : "";
+            message.error("Unable to reload Javadoc from disk." + detail);
+        });
+        return () => {
+            disposed = true;
+            inlineHost?.dispose();
+        };
     }, [codeEditor, result, token]);
 
     if (!host || host.token !== token) return null;
