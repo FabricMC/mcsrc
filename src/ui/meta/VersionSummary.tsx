@@ -7,6 +7,7 @@ import {
 import type { Manifest } from "../../logic/MinecraftApi";
 import { LibraryDetails, LibrarySummary } from "./LibraryMetadata";
 import MetadataValue from "./MetadataValue";
+import { useT } from '../../i18n/I18n';
 
 const statusColors = { added: "green", removed: "red", changed: "gold", unchanged: "default" };
 const versionChangeColors = { major: "red", minor: "orange", patch: "blue", qualifier: "blue", revision: "purple", version: "gold" };
@@ -34,14 +35,21 @@ interface VersionSummaryProps {
 }
 
 export default function VersionSummary({ left, right, rightVersion, comparing, changesOnly }: VersionSummaryProps) {
+    const t = useT();
+    const sectionLabels = {
+        Options: t('Options'),
+        Libraries: t('Libraries'),
+        'Game arguments': t('Game arguments'),
+        'JVM arguments': t('JVM arguments'),
+    };
     const expandedLibraries = useObservable(expandedLauncherLibraries);
     const rows = compareMetadata(left, right);
     const columns: TableColumnsType<MetadataRow> = [
-        { title: "Entry", dataIndex: "label", key: "label", width: comparing ? "24%" : "30%" },
+        { title: t('Entry'), dataIndex: "label", key: "label", width: comparing ? "24%" : "30%" },
     ];
     if (comparing) {
         columns.push({
-            title: "Change",
+            title: t('Change'),
             key: "status",
             width: 100,
             render: (_, row) => <MetadataChange row={row} />,
@@ -77,7 +85,7 @@ export default function VersionSummary({ left, right, rightVersion, comparing, c
                 const sectionRows = rows.filter(row => row.section === section);
                 const changedRows = sectionRows.filter(row => row.status !== "unchanged");
                 const visibleRows = comparing && changesOnly ? changedRows : sectionRows;
-                const entryCount = comparing ? `${changedRows.length} changes` : `${sectionRows.length} entries`;
+                const entryCount = comparing ? t('{0} changes', changedRows.length) : t('{0} entries', sectionRows.length);
                 const isLibrarySection = section === "Libraries";
                 const isArgumentSection = section === "JVM arguments" || section === "Game arguments";
                 const sectionColumns = isArgumentSection ? columns.filter(column => column.key !== "label") : columns;
@@ -85,7 +93,7 @@ export default function VersionSummary({ left, right, rightVersion, comparing, c
                 return (
                     <Flex component="section" vertical gap="small" flex="none" key={section}>
                         <Flex align="center" gap="small">
-                            <Typography.Text strong>{section}</Typography.Text>
+                            <Typography.Text strong>{sectionLabels[section]}</Typography.Text>
                             <Typography.Text type="secondary">{entryCount}</Typography.Text>
                         </Flex>
                         {visibleRows.length > 0 ? (
@@ -132,7 +140,7 @@ export default function VersionSummary({ left, right, rightVersion, comparing, c
                                 } : undefined}
                             />
                         ) : (
-                            <Typography.Text type="secondary">{comparing ? "No changes" : "None"}</Typography.Text>
+                            <Typography.Text type="secondary">{comparing ? t('No changes') : t('None')}</Typography.Text>
                         )}
                     </Flex>
                 );

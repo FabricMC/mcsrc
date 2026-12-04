@@ -8,6 +8,7 @@ import { useObservable } from "../utils/UseObservable";
 import { showAnnotaterShortcut } from "../logic/Settings";
 import JavadocFilePicker from "../javadoc/JavadocFilePicker";
 import { UnpickEditorButton } from "../unpick/UnpickView";
+import { useT } from '../i18n/I18n';
 
 const Header = () => {
     return (
@@ -25,23 +26,24 @@ const Header = () => {
 const HeaderBody = () => {
     const javadocMode = useObservable(activeJavadocFile) !== null;
     const showAnnotaterShortcutValue = useObservable(showAnnotaterShortcut.observable);
+    const t = useT();
 
     return (
         <Flex justify="center" align="center" gap={6} style={{ width: "max-content", minWidth: "100%" }}>
             <div style={{ flex: "0 0 auto" }}>
-                <Tooltip title={javadocMode ? "Version selection is unavailable in Javadoc mode" : undefined}>
+                <Tooltip title={javadocMode ? t('Version selection is unavailable in Javadoc mode') : undefined}>
                     <span>
                         <VersionSelector disabled={javadocMode} />
                     </span>
                 </Tooltip>
             </div>
             {!javadocMode && (
-                <Tooltip title="Compare versions">
+                <Tooltip title={t('Compare versions')}>
                     <Button
                         icon={<SwapOutlined />}
                         onClick={() => diffView.next(true)}
                     >
-                        Compare
+                        {t('Compare')}
                     </Button>
                 </Tooltip>
             )}

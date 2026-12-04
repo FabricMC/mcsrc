@@ -14,6 +14,7 @@ import DiffCode from "./DiffCode";
 import { DiffNavigationButtons, DiffViewModeButtons } from "./DiffViewActions";
 import DiffViewFileList from "./DiffViewFileList";
 import DiffVersionSelection from "./DiffVersionSelection";
+import { useT } from '../../i18n/I18n';
 
 const { Text, Title } = Typography;
 
@@ -80,15 +81,16 @@ const MobileDiffView = () => {
 };
 
 const MobileDiffHeader = () => {
+    const t = useT();
     return (
         <Flex align="center" gap={8} style={{ padding: 8 }} wrap={false}>
             <Flex flex={1} justify="flex-start">
-                <Tooltip title="Open changed files">
+                <Tooltip title={t('Open changed files')}>
                     <Button
                         type="primary"
                         icon={<MenuFoldOutlined />}
                         onClick={openMobileDrawer}
-                        aria-label="Open changed files"
+                        aria-label={t('Open changed files')}
                     />
                 </Tooltip>
             </Flex>
@@ -100,9 +102,9 @@ const MobileDiffHeader = () => {
                 <Button
                     danger
                     onClick={exitDiffView}
-                    aria-label="Exit diff view"
+                    aria-label={t('Exit diff view')}
                 >
-                    Exit
+                    {t('Exit')}
                 </Button>
             </Flex>
         </Flex>
@@ -112,6 +114,7 @@ const MobileDiffHeader = () => {
 type SidebarCloseAction = "close" | "exit";
 
 const DiffSidebar = ({ closeAction = "exit" }: { closeAction?: SidebarCloseAction; }) => {
+    const t = useT();
     const summary = useObservable<DiffSummary>(getDiffSummary());
 
     return (
@@ -119,7 +122,7 @@ const DiffSidebar = ({ closeAction = "exit" }: { closeAction?: SidebarCloseActio
             <Flex vertical gap={10} style={{ padding: 12 }}>
                 <Flex justify="space-between" align="center" gap={8}>
                     <div>
-                        <Title level={5} style={{ margin: 0 }}>Compare</Title>
+                        <Title level={5} style={{ margin: 0 }}>{t('Compare')}</Title>
                         <DiffSummaryLine summary={summary} />
                     </div>
                     <DiffSidebarCloseButton action={closeAction} />
@@ -134,6 +137,7 @@ const DiffSidebar = ({ closeAction = "exit" }: { closeAction?: SidebarCloseActio
 };
 
 const DiffSidebarCloseButton = ({ action }: { action: SidebarCloseAction; }) => {
+    const t = useT();
     const isExitAction = action === "exit";
 
     return (
@@ -141,25 +145,26 @@ const DiffSidebarCloseButton = ({ action }: { action: SidebarCloseAction; }) => 
             danger={isExitAction}
             onClick={isExitAction ? exitDiffView : closeMobileDrawer}
         >
-            {isExitAction ? "Exit" : "Close"}
+            {isExitAction ? t('Exit') : t('Close')}
         </Button>
     );
 };
 
 const DiffSummaryLine = ({ summary }: { summary?: DiffSummary; }) => {
+    const t = useT();
     if (!summary) {
-        return <Text type="secondary">Loading changes...</Text>;
+        return <Text type="secondary">{t('Loading changes...')}</Text>;
     }
 
     if (summary.added === 0 && summary.deleted === 0 && summary.modified === 0) {
-        return <Text type="secondary">No changed files</Text>;
+        return <Text type="secondary">{t('No changed files')}</Text>;
     }
 
     return (
         <Flex gap={8} wrap>
             <Text type="success" strong>+{summary.added}</Text>
             <Text type="danger" strong>-{summary.deleted}</Text>
-            <Text type="secondary">{summary.modified} modified</Text>
+            <Text type="secondary">{t('{0} modified', summary.modified)}</Text>
         </Flex>
     );
 };
@@ -184,13 +189,16 @@ const DiffMainPane = ({ showHeader = true }: { showHeader?: boolean; }) => {
     );
 };
 
-const DiffPlaceholder = () => (
-    <Flex align="center" justify="center" style={{ height: "100%" }}>
-        <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description="Select a file"
-        />
-    </Flex>
-);
+const DiffPlaceholder = () => {
+    const t = useT();
+    return (
+        <Flex align="center" justify="center" style={{ height: "100%" }}>
+            <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={t('Select a file')}
+            />
+        </Flex>
+    );
+};
 
 export default DiffView;

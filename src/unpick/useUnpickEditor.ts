@@ -12,6 +12,7 @@ import { validateUnpickDefinitions, type UnpickDefinition } from "./UnpickDefini
 import { changeUnpickFile, readUnpickFiles } from "./UnpickFiles";
 import { useUnpickMethodWarnings } from "./UnpickMethodWarnings";
 import { useUnpickSymbolCompletion } from "./useUnpickSymbolCompletion";
+import { t } from "../i18n/I18n";
 
 const AUTOSAVE_DELAY = 2000;
 const MARKER_OWNER = "unpick-validation";
@@ -218,7 +219,7 @@ export function useUnpickEditor(source: JavadocDirectorySource, directory: FileS
     const createFile = () => run(async () => {
         const name = newName?.trim().replace(/\.unpick$/, "");
         if (!name || name === "." || name === ".." || /[/\\:]/.test(name)) {
-            throw new Error("Enter a file name without a directory path.");
+            throw new Error(t("Enter a file name without a directory path."));
         }
         const path = `${name}.unpick`;
         const content = "unpick v4\n";

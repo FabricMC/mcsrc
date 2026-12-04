@@ -8,6 +8,7 @@ import { selectedMinecraftVersion } from "../logic/State";
 import { classNameFromDottedClassName, dottedClassNameFromClassName } from "../utils/Names";
 import { UNPICK_LANGUAGE } from "./UnpickLanguage";
 import { parseTargetMethod } from "./UnpickTargetMethod";
+import { t } from "../i18n/I18n";
 
 const MARKER_OWNER = "unpick-method-warnings";
 
@@ -33,7 +34,7 @@ export function useUnpickMethodWarnings(monaco: typeof import("monaco-editor") |
                 endLineNumber: lineNumber,
                 endColumn: target.endColumn,
                 severity: monaco.MarkerSeverity.Warning,
-                message: `This method overrides ${parentOwner}.${parent.name}. Consider targeting a base declaration.`,
+                message: t('This method overrides {0}.{1}. Consider targeting a base declaration.', parentOwner, String(parent.name)),
                 source: "Unpick",
             };
             return { marker, parents };
@@ -52,7 +53,7 @@ export function useUnpickMethodWarnings(monaco: typeof import("monaco-editor") |
                         if (!name || !descriptor || index.methodParents(className, name, descriptor).length > 0) continue;
                         const owner = dottedClassNameFromClassName(className);
                         actions.push({
-                            title: `Target base method ${owner}.${name}`,
+                            title: t('Target base method {0}.{1}', owner, name),
                             kind: "quickfix",
                             diagnostics: [warning.marker],
                             edit: { edits: [{

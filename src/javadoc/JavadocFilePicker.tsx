@@ -17,6 +17,7 @@ import {
     type JavadocFormat,
     type JavadocSource,
 } from "./JavadocStorage";
+import { t as translate, useT } from "../i18n/I18n";
 
 const filePickerSupported = "showOpenFilePicker" in window && "showSaveFilePicker" in window;
 const directoryPickerSupported = "showDirectoryPicker" in window;
@@ -31,32 +32,33 @@ const JavadocFilePicker = ({ annotaterShortcut = false, onOpen }: {
     const [hovered, setHovered] = useState(false);
     const [unsupportedAttempt, setUnsupportedAttempt] = useState(0);
     const [messageApi, contextHolder] = message.useMessage();
+    const t = useT();
 
     const handleUnsupported = () => {
         setUnsupportedAttempt(attempt => attempt + 1);
-        messageApi.error("This browser does not support direct filesystem access.");
+        messageApi.error(t("This browser does not support direct filesystem access."));
     };
 
     const items: MenuProps["items"] = [
         {
             key: "open",
-            label: "Open mapping file…",
+            label: t("Open mapping file…"),
             icon: <FolderOpenOutlined />,
         },
         {
             key: "open-directory",
-            label: "Open Enigma directory…",
+            label: t("Open Enigma directory…"),
             icon: <FolderOpenOutlined />,
         },
         { type: "divider" },
         {
             key: "tiny2",
-            label: "Create Tiny v2…",
+            label: t("Create Tiny v2…"),
             icon: <FileAddOutlined />,
         },
         {
             key: "enigma",
-            label: "Create Enigma…",
+            label: t("Create Enigma…"),
             icon: <FileAddOutlined />,
         },
     ];
@@ -95,23 +97,23 @@ const JavadocFilePicker = ({ annotaterShortcut = false, onOpen }: {
                 const handle = await window.showSaveFilePicker(createPickerOptions(key));
                 source = await createJavadocFile(handle, key);
             } else {
-                throw new Error(`Unknown Javadoc action: ${key}`);
+                throw new Error(t('Unknown Javadoc action: {0}', key));
             }
 
             activateJavadocFile(source);
             if (key === "annotater") {
                 showAnnotaterShortcut.value = true;
             }
-            messageApi.success("Javadoc mappings opened.");
+            messageApi.success(t("Javadoc mappings opened."));
             if (key === "annotater" && source.kind === "directory" && !source.runtimeLibraries) {
-                messageApi.warning("Unpick is disabled because runtime JARs are unavailable. Run ./gradlew prepareMcSrc and reopen the project.");
+                messageApi.warning(t("Unpick is disabled because runtime JARs are unavailable. Run ./gradlew prepareMcSrc and reopen the project."));
             }
             onOpen?.();
         } catch (error) {
             if (!(error instanceof DOMException && error.name === "AbortError")) {
                 console.error("Unable to open Javadoc mappings:", error);
                 const detail = error instanceof Error ? ` ${error.message}` : "";
-                messageApi.error(`Unable to open Javadoc mappings.${detail}`);
+                messageApi.error(t('Unable to open Javadoc mappings.{0}', detail));
             }
         } finally {
             setLoading(false);
@@ -126,7 +128,7 @@ const JavadocFilePicker = ({ annotaterShortcut = false, onOpen }: {
             deactivateJavadocFile();
         } catch (error) {
             console.error("Unable to exit Javadoc mode:", error);
-            messageApi.error("Unable to save Javadoc changes. Resolve the save error before exiting Javadoc mode.");
+            messageApi.error(t("Unable to save Javadoc changes. Resolve the save error before exiting Javadoc mode."));
         } finally {
             setLoading(false);
         }
@@ -139,10 +141,10 @@ const JavadocFilePicker = ({ annotaterShortcut = false, onOpen }: {
             <>
                 {contextHolder}
                 <Tooltip title={selectedFile
-                    ? "When adding Javadocs to classes, version comparison and selection cannot be used. Click here to exit Javadoc editor mode."
-                    : "Open Annotater directory…"}>
+                    ? t("When adding Javadocs to classes, version comparison and selection cannot be used. Click here to exit Javadoc editor mode.")
+                    : t("Open Annotater directory…")}>
                     <Button
-                        aria-label={selectedFile ? "Annotatering: exit Javadoc editing mode" : "Open Annotater directory"}
+                        aria-label={selectedFile ? t("Annotatering: exit Javadoc editing mode") : t("Open Annotater directory")}
                         aria-pressed={selectedFile !== null}
                         type={selectedFile ? "primary" : "default"}
                         disabled={loading}
@@ -152,7 +154,7 @@ const JavadocFilePicker = ({ annotaterShortcut = false, onOpen }: {
                         onMouseLeave={() => setHovered(false)}
                         onClick={() => selectedFile ? stopAnnotating() : openMappings("annotater")}
                     >
-                        {selectedFile ? "Annotatering" : null}
+                        {selectedFile ? t("Annotatering") : null}
                     </Button>
                 </Tooltip>
             </>
@@ -174,7 +176,7 @@ const JavadocFilePicker = ({ annotaterShortcut = false, onOpen }: {
                     if (!pickerSupported) handleUnsupported();
                 }}
             >
-                {selectedFile?.handle.name ?? "Javadoc mappings"}
+                {selectedFile?.handle.name ?? t("Javadoc mappings")}
                 <DownOutlined />
             </Button>
         </Dropdown>
@@ -184,13 +186,13 @@ const JavadocFilePicker = ({ annotaterShortcut = false, onOpen }: {
         <>
             {contextHolder}
             {pickerSupported ? button : (
-                <Tooltip title="This browser does not support direct filesystem access.">
+                <Tooltip title={t("This browser does not support direct filesystem access.")}>
                     <span>{button}</span>
                 </Tooltip>
             )}
             <Tooltip title={directoryPickerSupported
-                ? 'Open a directory containing config.json with "mappings" and "version" keys.'
-                : "This browser does not support direct filesystem access."}>
+                ? t('Open a directory containing config.json with "mappings" and "version" keys.')
+                : t("This browser does not support direct filesystem access.")}>
                 <span>
                     <Button
                         data-testid="annotater-directory"
@@ -199,7 +201,7 @@ const JavadocFilePicker = ({ annotaterShortcut = false, onOpen }: {
                         icon={<AnnotaterIcon width="18" height="18" aria-hidden="true" />}
                         onClick={() => openMappings("annotater")}
                     >
-                        Open Annotater directory…
+                        {t("Open Annotater directory…")}
                     </Button>
                 </span>
             </Tooltip>
@@ -250,7 +252,7 @@ const JavadocFilePicker = ({ annotaterShortcut = false, onOpen }: {
 };
 
 const mappingFilePickerType: FilePickerAcceptType = {
-    description: "Javadoc mappings",
+    description: translate("Javadoc mappings"),
     accept: {
         "text/plain": [".tiny", ".mapping"],
     },
@@ -264,7 +266,7 @@ function createPickerOptions(format: JavadocFormat): SaveFilePickerOptions {
         excludeAcceptAllOption: true,
         suggestedName: tiny ? "javadocs.tiny" : "javadocs.mapping",
         types: [{
-            description: tiny ? "Tiny v2 mappings" : "Enigma mappings",
+            description: tiny ? translate("Tiny v2 mappings") : translate("Enigma mappings"),
             accept: { "text/plain": [extension] },
         }],
     };

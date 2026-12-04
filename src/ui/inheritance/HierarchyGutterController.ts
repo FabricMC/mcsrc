@@ -5,6 +5,7 @@ import type { DecompileResult } from '../../workers/decompile/types';
 import { outerClassFilePath, toClassFilePath } from '../../utils/Names';
 import { openCodeTab } from '../../logic/tabs';
 import { requestTokenJump } from '../CodeExtensions';
+import { t } from '../../i18n/I18n';
 
 export interface GutterAction {
     line: number;
@@ -69,7 +70,7 @@ function installModelGutter({ codeEditor, result, navigation, showIcons, onChoos
             let title: string;
             let icon: GutterAction['icon'];
             if (token.type === 'class') {
-                title = direction === 'parents' ? 'Go to supertype' : 'Go to subclass / implementation';
+                title = direction === 'parents' ? t('Go to supertype') : t('Go to subclass / implementation');
                 if (direction === 'parents') {
                     const implementsInterfaces = targets.every(target => navigation.isInterfaceClass(target.className));
                     icon = implementsInterfaces ? 'implementingMethod' : 'overridingMethod';
@@ -78,7 +79,7 @@ function installModelGutter({ codeEditor, result, navigation, showIcons, onChoos
                     icon = interfaceClass ? 'implementedMethod' : 'overridenMethod';
                 }
             } else if ('descriptor' in token) {
-                title = direction === 'parents' ? 'Go to super method' : 'Go to overriding / implementing method';
+                title = direction === 'parents' ? t('Go to super method') : t('Go to overriding / implementing method');
                 if (direction === 'parents') {
                     const implementsAbstractMethod = targets.every(target => navigation.isAbstractDeclaration(target));
                     icon = implementsAbstractMethod ? 'implementingMethod' : 'overridingMethod';
@@ -98,7 +99,7 @@ function installModelGutter({ codeEditor, result, navigation, showIcons, onChoos
             markers.push({
                 line,
                 direction: 'both',
-                title: token.type === 'class' ? 'Go to supertype or subclass / implementation' : 'Go to super or overriding method',
+                title: token.type === 'class' ? t('Go to supertype or subclass / implementation') : t('Go to super or overriding method'),
                 icon: 'overridingAndOverriddenMethod',
                 targets: [...relations.parents, ...relations.children],
                 parentTargets: relations.parents,
@@ -114,7 +115,7 @@ function installModelGutter({ codeEditor, result, navigation, showIcons, onChoos
             glyphMargin: {
                 position: editor.GlyphMarginLane.Center,
             },
-            glyphMarginHoverMessage: { value: `${action.title} (${action.targets.length})` },
+            glyphMarginHoverMessage: { value: t('{0} ({1})', action.title, action.targets.length) },
         },
     })) : []);
 
@@ -169,7 +170,7 @@ function installModelGutter({ codeEditor, result, navigation, showIcons, onChoos
     const cursor = codeEditor.onDidChangeCursorPosition(updateContext);
     const menuActions = (['parents', 'children'] as const).map(direction => codeEditor.addAction({
         id: `hierarchy_${direction}`,
-        label: direction === 'parents' ? 'Go to Super Declaration' : 'Go to Subclass / Overriding Method',
+        label: direction === 'parents' ? t('Go to Super Declaration') : t('Go to Subclass / Overriding Method'),
         contextMenuGroupId: 'navigation',
         contextMenuOrder: direction === 'parents' ? 3 : 4,
         precondition: `has_hierarchy_${direction}`,

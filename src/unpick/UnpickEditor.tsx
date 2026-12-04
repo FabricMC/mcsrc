@@ -8,6 +8,7 @@ import { useObservable } from "../utils/UseObservable";
 import type { JavadocDirectorySource } from "../javadoc/JavadocStorage";
 import { registerUnpickLanguage, UNPICK_LANGUAGE } from "./UnpickLanguage";
 import { useUnpickEditor } from "./useUnpickEditor";
+import { useT } from "../i18n/I18n";
 
 registerUnpickLanguage(monacoEditor);
 
@@ -18,6 +19,7 @@ const UnpickEditor = ({ source, directory }: {
     const [sidebarOpen, setSidebarOpen] = useState(true);
     const darkMode = useObservable(isDarkMode);
     const { token } = theme.useToken();
+    const t = useT();
     const {
         busy,
         error,
@@ -39,41 +41,41 @@ const UnpickEditor = ({ source, directory }: {
     return (
         <Flex
             role="region"
-            aria-label="Unpick definitions"
+            aria-label={t("Unpick definitions")}
             gap="small"
             style={{ height: "100%", boxSizing: "border-box", padding: 8 }}
         >
             <Flex vertical gap={4} style={{ width: sidebarOpen ? "min(220px, 45%)" : 24, flexShrink: 0, overflow: "auto" }}>
                 <Flex align="center" vertical={!sidebarOpen} gap={sidebarOpen ? 0 : 4}>
-                    <Tooltip title={sidebarOpen ? "Hide files" : "Show files"}>
+                    <Tooltip title={sidebarOpen ? t("Hide files") : t("Show files")}>
                         <Button
                             type="text"
                             size="small"
                             icon={sidebarOpen ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
-                            aria-label="Toggle Unpick file sidebar"
+                            aria-label={t("Toggle Unpick file sidebar")}
                             aria-expanded={sidebarOpen}
                             onClick={() => setSidebarOpen(open => !open)}
                         />
                     </Tooltip>
                     {sidebarOpen && <>
-                        <Typography.Text strong style={{ flex: 1 }}>Files</Typography.Text>
-                        <Tooltip title={newName === undefined ? "New file" : "Cancel new file"}>
+                        <Typography.Text strong style={{ flex: 1 }}>{t("Files")}</Typography.Text>
+                        <Tooltip title={newName === undefined ? t("New file") : t("Cancel new file")}>
                             <Button
                                 type="text"
                                 size="small"
                                 icon={newName === undefined ? <PlusOutlined /> : <CloseOutlined />}
-                                aria-label={newName === undefined ? "New file" : "Cancel new file"}
+                                aria-label={newName === undefined ? t("New file") : t("Cancel new file")}
                                 disabled={busy}
                                 onClick={() => setNewName(name => name === undefined ? "" : undefined)}
                             />
                         </Tooltip>
                     </>}
-                    <Tooltip title="Refresh files" placement={sidebarOpen ? "top" : "right"}>
-                        <Button type="text" size="small" icon={<ReloadOutlined />} aria-label="Refresh files" disabled={busy} onClick={refresh} />
+                    <Tooltip title={t("Refresh files")} placement={sidebarOpen ? "top" : "right"}>
+                        <Button type="text" size="small" icon={<ReloadOutlined />} aria-label={t("Refresh files")} disabled={busy} onClick={refresh} />
                     </Tooltip>
                     {sidebarOpen && (
-                        <Popconfirm title={`Delete ${selected?.path}?`} okText="Delete" onConfirm={() => selected && deleteFile(selected.path)}>
-                            <Button type="text" size="small" icon={<DeleteOutlined />} aria-label="Delete file" disabled={!selected || busy} />
+                        <Popconfirm title={t('Delete {0}?', String(selected?.path))} okText={t("Delete")} onConfirm={() => selected && deleteFile(selected.path)}>
+                            <Button type="text" size="small" icon={<DeleteOutlined />} aria-label={t("Delete file")} disabled={!selected || busy} />
                         </Popconfirm>
                     )}
                 </Flex>
@@ -81,14 +83,14 @@ const UnpickEditor = ({ source, directory }: {
                     <Space.Compact block size="small">
                         <Input
                             autoFocus
-                            aria-label="New Unpick file name"
-                            placeholder="File name (.unpick)"
+                            aria-label={t("New Unpick file name")}
+                            placeholder={t("File name (.unpick)")}
                             value={newName}
                             disabled={busy}
                             onChange={event => setNewName(event.target.value)}
                             onPressEnter={createFile}
                         />
-                        <Button icon={<CheckOutlined />} aria-label="Create file" disabled={busy} onClick={createFile} />
+                        <Button icon={<CheckOutlined />} aria-label={t("Create file")} disabled={busy} onClick={createFile} />
                     </Space.Compact>
                 )}
                 {sidebarOpen && (
@@ -96,7 +98,7 @@ const UnpickEditor = ({ source, directory }: {
                         components: { Menu: { itemSelectedColor: token.colorTextLightSolid, itemSelectedBg: token.colorPrimary } },
                     }}>
                         <Menu
-                            aria-label="Unpick files"
+                            aria-label={t("Unpick files")}
                             mode="inline"
                             inlineIndent={6}
                             style={{ border: 0, overflowY: "auto" }}
@@ -111,8 +113,8 @@ const UnpickEditor = ({ source, directory }: {
                                 label: file.path,
                                 "aria-label": file.path,
                                 extra: file.unsaved && (
-                                    <Tooltip title="Unsaved changes" placement="right">
-                                        <Badge status="warning" role="status" aria-label="Unsaved changes" />
+                                    <Tooltip title={t("Unsaved changes")} placement="right">
+                                        <Badge status="warning" role="status" aria-label={t("Unsaved changes")} />
                                     </Tooltip>
                                 ),
                             }))}
@@ -132,7 +134,7 @@ const UnpickEditor = ({ source, directory }: {
                             onMount={editor => setModel(editor.getModel())}
                             onChange={value => saveEdit(selected.path, value ?? "")}
                             options={{
-                                ariaLabel: "Unpick definition",
+                                ariaLabel: t("Unpick definition"),
                                 readOnly: busy,
                                 autoIndent: "none",
                                 minimap: { enabled: false },
@@ -142,12 +144,12 @@ const UnpickEditor = ({ source, directory }: {
                             }}
                         />
                     </div>
-                ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={busy ? "Reading definitions…" : "No Unpick files"} />}
+                ) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={busy ? t("Reading definitions…") : t("No Unpick files")} />}
                 {error && <Alert type="error" title={error} />}
                 {saveError && (
                     <Alert type="error" title={saveError} action={
-                        <Popconfirm title="Discard unsaved Unpick edits?" onConfirm={discardDrafts}>
-                            <Button size="small" disabled={busy}>Discard draft</Button>
+                        <Popconfirm title={t("Discard unsaved Unpick edits?")} onConfirm={discardDrafts}>
+                            <Button size="small" disabled={busy}>{t("Discard draft")}</Button>
                         </Popconfirm>
                     } />
                 )}

@@ -7,6 +7,7 @@ import type { RuntimeLibrariesConfig } from "./RuntimeLibraries";
 import type { UnpickConfig, UnpickValidationBridge } from "../unpick/UnpickDefinitions";
 import type { DeclarationMetadata } from "./editor/JavadocDeclaration";
 import { outerClassName, type ClassName } from "../utils/Names";
+import { t } from "../i18n/I18n";
 
 export type JavadocFormat = "tiny2" | "enigma";
 export const JavadocElementKind = {
@@ -95,7 +96,7 @@ export async function readJavadocFile(handle: FileSystemFileHandle): Promise<Jav
 
     const format = mappingsBridge.readJavadocs(data);
     if (format !== "tiny2" && format !== "enigma") {
-        throw new Error("Invalid Javadoc mapping format");
+        throw new Error(t("Invalid Javadoc mapping format"));
     }
 
     return { kind: "file", handle, format };
@@ -157,7 +158,7 @@ export async function writeJavadocSource(source: JavadocSource, owner: ClassName
     if (!existingPath) {
         try {
             await getFileHandle(source.handle, path, false);
-            throw new Error(`Mapping file ${path.join("/")} already exists`);
+            throw new Error(t('Mapping file {0} already exists', path.join("/")));
         } catch (error) {
             if (!isNotFoundError(error)) throw error;
         }
@@ -199,7 +200,7 @@ async function getFileHandle(
     path: string[],
     create: boolean,
 ): Promise<FileSystemFileHandle> {
-    if (path.length === 0) throw new Error("Mapping file path is empty");
+    if (path.length === 0) throw new Error(t("Mapping file path is empty"));
 
     let directory = root;
     for (const part of path.slice(0, -1)) {
@@ -210,7 +211,7 @@ async function getFileHandle(
 }
 
 async function deleteFile(root: FileSystemDirectoryHandle, path: string[]): Promise<void> {
-    if (path.length === 0) throw new Error("Mapping file path is empty");
+    if (path.length === 0) throw new Error(t("Mapping file path is empty"));
 
     let directory = root;
     for (const part of path.slice(0, -1)) {
@@ -240,6 +241,6 @@ function getBridge(): Promise<JavadocMappingsBridge> {
 }
 
 function requireBridge(): JavadocMappingsBridge {
-    if (!bridge) throw new Error("Javadoc mappings are not loaded");
+    if (!bridge) throw new Error(t("Javadoc mappings are not loaded"));
     return bridge;
 }

@@ -8,15 +8,17 @@ import { dottedClassNameFromClassName } from '../../utils/Names';
 import { formatDescriptor } from '../../utils/JavaDescriptors';
 import { navigateToHierarchyTarget, type HierarchyChooser } from './HierarchyGutterController';
 import { ClassDataIcon, ClassIcon, InterfaceIcon, MethodAbstractIcon, MethodIcon } from '../intellij-icons';
+import { useT } from '../../i18n/I18n';
 
 function HierarchyTargetIcon({ target, navigation }: { target: HierarchyTarget; navigation: HierarchyNavigation }) {
+    const t = useT();
     if (target.type === 'class') {
         const data = navigation.getClassData(target.className);
         return data ? <ClassDataIcon data={data} /> : <ClassIcon />;
     }
     const abstractMethod = navigation.isAbstractDeclaration(target);
     const interfaceMethod = navigation.isInterfaceClass(target.className);
-    const label = `${abstractMethod ? 'Abstract' : 'Concrete'} ${interfaceMethod ? 'interface method' : 'method'}`;
+    const label = t('{0} {1}', abstractMethod ? t('Abstract') : t('Concrete'), interfaceMethod ? t('interface method') : t('method'));
     return <span className="hierarchy-method-icon" title={label}>
         {interfaceMethod && <InterfaceIcon />}
         {abstractMethod ? <MethodAbstractIcon /> : <MethodIcon />}
@@ -45,6 +47,7 @@ export function HierarchyTargetPopup({ chooser, navigation, codeEditor, onClose 
     const [query, setQuery] = useState('');
     const searchRef = useRef<InputRef>(null);
     const popupRef = useRef<HTMLDivElement>(null);
+    const t = useT();
 
     useEffect(() => {
         setQuery('');
@@ -81,8 +84,8 @@ export function HierarchyTargetPopup({ chooser, navigation, codeEditor, onClose 
     const parentTargets = new Set(chooser.parentTargets);
     const classHierarchy = chooser.targets[0]?.type === 'class';
     const targetGroups = chooser.direction === 'both' ? [
-        { title: classHierarchy ? 'Supertypes' : 'Super methods', icon: 'overridingMethod', targets: targets.filter(target => parentTargets.has(target)) },
-        { title: classHierarchy ? 'Subclasses / implementations' : 'Overriding / implementing methods', icon: 'overridenMethod', targets: targets.filter(target => !parentTargets.has(target)) },
+        { title: classHierarchy ? t('Supertypes') : t('Super methods'), icon: 'overridingMethod', targets: targets.filter(target => parentTargets.has(target)) },
+        { title: classHierarchy ? t('Subclasses / implementations') : t('Overriding / implementing methods'), icon: 'overridenMethod', targets: targets.filter(target => !parentTargets.has(target)) },
     ] : [{ title: '', icon: '', targets }];
 
     function selectTarget(target: HierarchyTarget) {
@@ -138,8 +141,8 @@ export function HierarchyTargetPopup({ chooser, navigation, codeEditor, onClose 
             <Input
                 ref={searchRef}
                 size="small"
-                aria-label="Filter hierarchy targets"
-                placeholder="Filter by class"
+                aria-label={t('Filter hierarchy targets')}
+                placeholder={t('Filter by class')}
                 value={query}
                 onChange={event => setQuery(event.target.value)}
                 onPressEnter={() => {
@@ -149,7 +152,7 @@ export function HierarchyTargetPopup({ chooser, navigation, codeEditor, onClose 
                 }}
             />
             <div className="hierarchy-targets">
-                {targets.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No matching declarations" />}
+                {targets.length === 0 && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('No matching declarations')} />}
                 {targetGroups.filter(group => group.targets.length > 0).map(group => <div
                     className="hierarchy-target-group"
                     key={group.title}

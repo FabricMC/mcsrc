@@ -3,20 +3,21 @@ import { Lexer, Marked } from 'marked';
 import type { Token } from '../logic/Tokens';
 import { readJavadocBlockTags, type JavadocBlockTag } from './editor/JavadocBlockTags';
 import { displayName, type JavadocSymbols } from './editor/JavadocSymbols';
+import { t } from '../i18n/I18n';
 
 const tagLabels: Record<string, string> = {
-    apiNote: 'API Note:',
-    implSpec: 'Implementation Requirements:',
-    implNote: 'Implementation Note:',
-    typeParam: 'Type Parameters:',
-    param: 'Parameters:',
-    return: 'Returns:',
-    throws: 'Throws:',
-    since: 'Since:',
-    version: 'Version:',
-    author: 'Author:',
-    hidden: 'Hidden:',
-    see: 'See Also:',
+    apiNote: t('API Note:'),
+    implSpec: t('Implementation Requirements:'),
+    implNote: t('Implementation Note:'),
+    typeParam: t('Type Parameters:'),
+    param: t('Parameters:'),
+    return: t('Returns:'),
+    throws: t('Throws:'),
+    since: t('Since:'),
+    version: t('Version:'),
+    author: t('Author:'),
+    hidden: t('Hidden:'),
+    see: t('See Also:'),
 };
 
 function escapeHtml(text: string): string {
@@ -158,7 +159,7 @@ export function renderJavadocMarkdown(markdown: string, symbols: JavadocSymbols,
     }
     const deprecated = groups.get('deprecated');
     if (deprecated) {
-        html += `<div class="deprecation-block"><span class="deprecated-label">Deprecated.</span><div class="deprecation-comment">${deprecated.map(tag => renderTag(tag)).join('')}</div></div>`;
+        html += `<div class="deprecation-block"><span class="deprecated-label">${t('Deprecated.')}</span><div class="deprecation-comment">${deprecated.map(tag => renderTag(tag)).join('')}</div></div>`;
         groups.delete('deprecated');
     }
     html += `<div class="block">${parser.parse(body, { async: false })}</div>`;

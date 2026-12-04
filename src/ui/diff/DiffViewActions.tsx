@@ -20,8 +20,10 @@ import {
     pendingDiffJump,
     type DiffDirection
 } from "./DiffNavigation";
+import { translate, useT } from '../../i18n/I18n';
 
 export const DiffNavigationButtons = () => {
+    const t = useT();
     const diffChanges = useMemo(() => getDiffChanges(), []);
     const currentFile = useObservable(selectedFile);
     const loading = useObservable(isDecompiling);
@@ -47,18 +49,18 @@ export const DiffNavigationButtons = () => {
 
     return (
         <>
-            <Tooltip title="Previous diff">
+            <Tooltip title={t('Previous diff')}>
                 <Button
                     icon={<UpOutlined />}
-                    aria-label="Previous diff"
+                    aria-label={t('Previous diff')}
                     disabled={loading || changedFiles.length === 0}
                     onClick={() => jumpDiff(-1)}
                 />
             </Tooltip>
-            <Tooltip title="Next diff">
+            <Tooltip title={t('Next diff')}>
                 <Button
                     icon={<DownOutlined />}
-                    aria-label="Next diff"
+                    aria-label={t('Next diff')}
                     disabled={loading || changedFiles.length === 0}
                     onClick={() => jumpDiff(1)}
                 />
@@ -68,6 +70,7 @@ export const DiffNavigationButtons = () => {
 };
 
 export const DiffViewModeButtons = () => {
+    const t = useT();
     const diffChanges = useMemo(() => getDiffChanges(), []);
     const isUnifiedDiff = useObservable(unifiedDiff.observable);
     const isBytecode = useObservable(bytecode.observable);
@@ -80,11 +83,11 @@ export const DiffViewModeButtons = () => {
 
     return (
         <>
-            <Tooltip title={isUnifiedDiff ? "Switch to side-by-side diff" : "Switch to unified diff"}>
+            <Tooltip title={isUnifiedDiff ? t('Switch to side-by-side diff') : t('Switch to unified diff')}>
                 <Button
                     icon={isUnifiedDiff ? <SplitCellsOutlined /> : <AlignLeftOutlined />}
                     onClick={() => unifiedDiff.value = !unifiedDiff.value}
-                    aria-label={isUnifiedDiff ? "Switch to side-by-side diff" : "Switch to unified diff"}
+                    aria-label={isUnifiedDiff ? t('Switch to side-by-side diff') : t('Switch to unified diff')}
                     aria-pressed={isUnifiedDiff}
                 />
             </Tooltip>
@@ -93,7 +96,7 @@ export const DiffViewModeButtons = () => {
                     type={isBytecode ? "primary" : "default"}
                     icon={isBytecode ? <FileTextOutlined /> : <CodeOutlined />}
                     onClick={() => bytecode.value = !bytecode.value}
-                    aria-label={isBytecode ? "Show decompiled code" : "Show bytecode"}
+                    aria-label={isBytecode ? t('Show decompiled code') : t('Show bytecode')}
                     aria-pressed={isBytecode}
                     style={hasNoLineChanges ? noLineChangesBytecodeStyle : undefined}
                 />
@@ -103,16 +106,17 @@ export const DiffViewModeButtons = () => {
 };
 
 export const DiffSortButton = () => {
+    const t = useT();
     const isSort = useObservable(sortDiff.observable);
 
     return (
         <span style={{ flexShrink: 0 }}>
-            <Tooltip title={isSort ? "Sort by file name" : "Sort by change"}>
+            <Tooltip title={isSort ? t('Sort by file name') : t('Sort by change')}>
                 <Button
                     type={isSort ? "primary" : "default"}
                     icon={<SortAscendingOutlined />}
                     onClick={() => sortDiff.value = !sortDiff.value}
-                    aria-label={isSort ? "Sort by file name" : "Sort by change"}
+                    aria-label={isSort ? t('Sort by file name') : t('Sort by change')}
                     aria-pressed={isSort}
                 />
             </Tooltip>
@@ -129,9 +133,9 @@ const noLineChangesBytecodeStyle: CSSProperties = {
 function getBytecodeTooltip(isBytecode: boolean, hasNoLineChanges: boolean) {
     if (hasNoLineChanges) {
         return isBytecode
-            ? "Show decompiled code. This file changed only in bytecode."
-            : "Show bytecode. This file changed only in bytecode.";
+            ? translate("Show decompiled code. This file changed only in bytecode.")
+            : translate("Show bytecode. This file changed only in bytecode.");
     }
 
-    return isBytecode ? "Show decompiled code" : "Show bytecode";
+    return isBytecode ? translate("Show decompiled code") : translate("Show bytecode");
 }

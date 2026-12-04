@@ -9,8 +9,10 @@ import VersionSelector from "../VersionSelector";
 import VersionComparisonMenu from "../VersionComparisonMenu";
 import JsonView from "./JsonView";
 import VersionSummary from "./VersionSummary";
+import { useT } from '../../i18n/I18n';
 
 export default function VersionMetadata() {
+    const t = useT();
     const selection = useObservable(launcherSelection);
     const versions = useObservable(launcherVersions);
     const leftVersion = useObservable(launcherLeftVersion);
@@ -54,7 +56,7 @@ export default function VersionMetadata() {
                 <VersionSelector
                     selectedVersion={launcherLeftVersion}
                     versions={launcherVersionList}
-                    ariaLabel="Launcher version"
+                    ariaLabel={t('Launcher version')}
                     minWidth={200}
                 />
                 <VersionComparisonMenu
@@ -64,9 +66,9 @@ export default function VersionMetadata() {
                         launcherRightVersion.next(right);
                     }}
                 >
-                    <span style={{ display: "inline-flex" }} title="Right-click for common comparisons">
+                    <span style={{ display: "inline-flex" }} title={t('Right-click for common comparisons')}>
                         <Button
-                            aria-label="Swap launcher versions"
+                            aria-label={t('Swap launcher versions')}
                             icon={<SwapOutlined />}
                             disabled={!comparing}
                             style={!comparing ? { pointerEvents: "none" } : undefined}
@@ -77,13 +79,13 @@ export default function VersionMetadata() {
                 <VersionSelector
                     selectedVersion={launcherRightVersion}
                     versions={launcherVersionList}
-                    ariaLabel="Compare launcher version"
-                    placeholder="Compare with…"
+                    ariaLabel={t('Compare launcher version')}
+                    placeholder={t('Compare with…')}
                     minWidth={200}
                 />
                 {comparing && (
                     <Button
-                        aria-label="Clear launcher comparison"
+                        aria-label={t('Clear launcher comparison')}
                         icon={<CloseOutlined />}
                         onClick={() => launcherRightVersion.next(null)}
                     />
@@ -93,7 +95,7 @@ export default function VersionMetadata() {
                         checked={selection.changesOnly}
                         onChange={event => updateLauncherSelection({ changesOnly: event.target.checked })}
                     >
-                        Changes only
+                        {t('Changes only')}
                     </Checkbox>
                 )}
             </Flex>
