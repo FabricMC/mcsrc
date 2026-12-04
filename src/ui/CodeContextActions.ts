@@ -255,6 +255,77 @@ export function createCopyQualifiedNameAction(
     };
 }
 
+export function createCopyUnpickTargetAction(
+    decompileResultRef: { current: DecompileResult | undefined; },
+    classListRef: { current: ClassFilePath[] | undefined; },
+    messageApi: { error: (msg: string) => void; success: (msg: string) => void; }
+) {
+    return {
+        id: 'copy_unpick_target',
+        label: 'Copy Unpick Target',
+        contextMenuGroupId: '9_cutcopypaste',
+        precondition: IS_DEFINITION_CONTEXT_KEY_NAME,
+        run: async function (editor: editor.ICodeEditor, ...args: any[]): Promise<void> {
+            const token = findTokenAtPosition(editor, decompileResultRef.current, classListRef.current);
+            if (!token) {
+                messageApi.error("Failed to find token for Unpick target.");
+                return;
+            }
+
+            switch (token.type) {
+                case "class":
+                    await setClipboard(`target_annotation ${dottedClassNameFromClassName(token.className)}`);
+                    break;
+                case "field":
+                    await setClipboard(`target_field ${dottedClassNameFromClassName(token.className)} ${token.name} ${token.descriptor}`);
+                    break;
+                case "method":
+                    await setClipboard(`target_method ${dottedClassNameFromClassName(token.className)} ${token.name} ${token.descriptor}`);
+                    break;
+                default:
+                    messageApi.error("Token is not a class, field, or method.");
+                    return;
+            }
+
+            messageApi.success("Copied Unpick target to clipboard.");
+        }
+    };
+}
+
+export function createCopyUnpickScopeAction(
+    decompileResultRef: { current: DecompileResult | undefined; },
+    classListRef: { current: ClassFilePath[] | undefined; },
+    messageApi: { error: (msg: string) => void; success: (msg: string) => void; }
+) {
+    return {
+        id: 'copy_unpick_scope',
+        label: 'Copy Unpick Scope',
+        contextMenuGroupId: '9_cutcopypaste',
+        precondition: IS_DEFINITION_CONTEXT_KEY_NAME,
+        run: async function (editor: editor.ICodeEditor, ...args: any[]): Promise<void> {
+            const token = findTokenAtPosition(editor, decompileResultRef.current, classListRef.current);
+            if (!token) {
+                messageApi.error("Failed to find token for Unpick scope.");
+                return;
+            }
+
+            switch (token.type) {
+                case "class":
+                    await setClipboard(`@scope class ${dottedClassNameFromClassName(token.className)}`);
+                    break;
+                case "method":
+                    await setClipboard(`@scope method ${dottedClassNameFromClassName(token.className)} ${token.name} ${token.descriptor}`);
+                    break;
+                default:
+                    messageApi.error("Token is not a class or method.");
+                    return;
+            }
+
+            messageApi.success("Copied Unpick scope to clipboard.");
+        }
+    };
+}
+
 export function createFindAllReferencesAction(
     decompileResultRef: { current: DecompileResult | undefined; },
     classListRef: { current: ClassFilePath[] | undefined; },
