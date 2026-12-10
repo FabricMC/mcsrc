@@ -57,7 +57,6 @@ const Code = () => {
     const darkMode = useObservable(isDarkMode);
     const decompiling = useObservable(isDecompiling);
     const selectedLine = useObservable(selectedLines);
-    const nextReference = useObservable(nextReferenceNavigation);
     const tokenJump = useObservable(pendingTokenJump);
     const javadocFile = useObservable(activeJavadocFile);
 
@@ -230,37 +229,57 @@ const Code = () => {
 
     // Scroll to a "Find All References" token
     useEffect(() => {
-        if (editorRef.current && decompileResult) {
-            if (decompileResult.language !== "java") return;
+        if (!codeEditor || decompileResult?.language !== "java") return;
 
-            const editor = editorRef.current;
+        let frame = 0;
+        let clearHighlight: (() => void) | undefined;
+        const navigation = nextReferenceNavigation.subscribe(reference => {
+            if (reference?.className !== decompileResult.className) return;
 
-            const executeScroll = () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => {
                 const nextJumpToken = getNextJumpToken(decompileResult);
                 const nextJumpLocation = nextJumpToken && getTokenLocation(decompileResult, nextJumpToken);
+                if (!nextJumpLocation) return;
 
-                if (nextJumpLocation) {
-                    const { line, column, length } = nextJumpLocation;
-                    editor.revealLinesInCenterIfOutsideViewport(line, line);
-                    editor.setSelection(new Range(line, column, line, column + length));
+                clearHighlight?.();
+                const { line, column, length } = nextJumpLocation;
+                codeEditor.revealLinesInCenterIfOutsideViewport(line, line, editor.ScrollType.Immediate);
+                codeEditor.setSelection(new Range(line, column, line, column + length));
 
-                    lineHighlightRef.current?.clear();
-                    lineHighlightRef.current = editor.createDecorationsCollection([{
-                        range: new Range(line, 1, line, 1),
-                        options: {
-                            isWholeLine: true,
-                            className: 'highlighted-line fade-highlight',
-                            glyphMarginClassName: 'highlighted-line-glyph fade-highlight'
-                        }
-                    }]);
-                }
-            };
+                lineHighlightRef.current?.clear();
+                const highlight = codeEditor.createDecorationsCollection([{
+                    range: new Range(line, 1, line, 1),
+                    options: {
+                        isWholeLine: true,
+                        className: 'highlighted-line fade-highlight',
+                        glyphMarginClassName: 'highlighted-line-glyph fade-highlight'
+                    }
+                }]);
 
-            requestAnimationFrame(() => {
-                executeScroll();
+                const timeout = window.setTimeout(() => clearHighlight?.(), 2000);
+                const mouseDown = codeEditor.onMouseDown(() => clearHighlight?.());
+                const scroll = codeEditor.onDidScrollChange(({ scrollTopChanged }) => {
+                    if (scrollTopChanged && !codeEditor.getVisibleRanges().some(range => range.startLineNumber <= line && line <= range.endLineNumber)) {
+                        clearHighlight?.();
+                    }
+                });
+                clearHighlight = () => {
+                    window.clearTimeout(timeout);
+                    mouseDown.dispose();
+                    scroll.dispose();
+                    highlight.clear();
+                    clearHighlight = undefined;
+                };
             });
-        }
-    }, [decompileResult, nextReference]);
+        });
+
+        return () => {
+            navigation.unsubscribe();
+            cancelAnimationFrame(frame);
+            clearHighlight?.();
+        };
+    }, [codeEditor, decompileResult]);
 
     // Subscribe to tab changes and store model & viewstate of previously opened tab
     useEffect(() => {
