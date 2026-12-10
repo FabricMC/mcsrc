@@ -23,6 +23,35 @@ function escapeHtml(text: string): string {
     return text.replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
 }
 
+function readLeadingReturn(body: string): { description: string; end: number } | undefined {
+    const start = /^(?:[ \t]*\n)* {0,3}\{@return(?=\s|})/.exec(body);
+    if (!start) return undefined;
+
+    const descriptionStart = start[0].length;
+    let depth = 1;
+    for (let index = descriptionStart; index < body.length; index++) {
+        const character = body[index];
+        if (character === '`' || character === '\\') {
+            const rules = Lexer.rules.inline.normal;
+            const rule = character === '`' ? rules.code : rules.escape;
+            const literal = rule.exec(body.slice(index));
+            if (literal) {
+                index += literal[0].length - 1;
+                continue;
+            }
+        }
+        if (character === '{') {
+            depth++;
+        } else if (character === '}') {
+            depth--;
+            if (depth === 0) {
+                return { description: body.slice(descriptionStart, index).trim(), end: index + 1 };
+            }
+        }
+    }
+    return undefined;
+}
+
 /** Renders Markdown and Java references using the same symbols and block tags as completion. */
 export function renderJavadocMarkdown(markdown: string, symbols: JavadocSymbols, { kind = 'class' }: { kind?: Token['type'] } = {}): { html: string; links: Map<string, Token> } {
     const links = new Map<string, Token>();
@@ -108,6 +137,8 @@ export function renderJavadocMarkdown(markdown: string, symbols: JavadocSymbols,
     };
     const tags = readJavadocBlockTags(markdown);
     const body = tags.length ? markdown.split('\n').slice(0, tags[0].line - 1).join('\n') : markdown;
+    const inlineReturn = kind === 'method' ? readLeadingReturn(body) : undefined;
+    const description = inlineReturn ? `Returns ${inlineReturn.description}.${body.slice(inlineReturn.end)}` : body;
     const renderTag = (tag: JavadocBlockTag) => {
         let description = tag.description.trimEnd();
         let subject = '';
@@ -142,7 +173,14 @@ export function renderJavadocMarkdown(markdown: string, symbols: JavadocSymbols,
     }
     const renderGroup = (name: string) => {
         const group = groups.get(name);
-        if (!group) return '';
+        if (!group) {
+            if (name !== 'return' || !inlineReturn) return '';
+
+            const content = /\n[ \t]*\n/.test(inlineReturn.description)
+                ? parser.parse(inlineReturn.description, { async: false })
+                : parser.parseInline(inlineReturn.description, { async: false });
+            return `<dt>Returns:</dt>${content ? `<dd>${content}</dd>` : ''}`;
+        }
 
         const label = tagLabels[name] ?? `@${name}`;
         const entries = group.map(tag => renderTag(tag));
@@ -161,9 +199,9 @@ export function renderJavadocMarkdown(markdown: string, symbols: JavadocSymbols,
         html += `<div class="deprecation-block"><span class="deprecated-label">Deprecated.</span><div class="deprecation-comment">${deprecated.map(tag => renderTag(tag)).join('')}</div></div>`;
         groups.delete('deprecated');
     }
-    html += `<div class="block">${parser.parse(body, { async: false })}</div>`;
+    html += `<div class="block">${parser.parse(description, { async: false })}</div>`;
     const order = [...Object.keys(tagLabels), ...groups.keys()];
-    const names = [...new Set(order)].filter(name => name !== 'see' && groups.has(name));
+    const names = [...new Set(order)].filter(name => name !== 'see' && (groups.has(name) || (name === 'return' && inlineReturn)));
     if (groups.has('see')) names.push('see');
     if (names.length) {
         html += `<dl class="notes javadoc-tags">${names.map(renderGroup).join('')}</dl>`;
