@@ -45,8 +45,8 @@ describe('Permalink', () => {
             expect(parsePathToState('2/26.1-mock-2/net/minecraft/ChatFormatting#RED')?.symbol?.type).toBe('field');
         });
 
-        it('uses the outer class file for a nested field', () => {
-            const state = parsePathToState('2/26.1-mock-2/net/minecraft/NavigationChild$Nested#example');
+        it.each(['$', '%24'])('uses the outer class file for a nested field with a %s separator', separator => {
+            const state = parsePathToState(`2/26.1-mock-2/net/minecraft/NavigationChild${separator}Nested#example`);
 
             expect(state?.file).toBe('net/minecraft/NavigationChild.class');
             expect(state?.symbol?.owner).toBe('net/minecraft/NavigationChild$Nested');
