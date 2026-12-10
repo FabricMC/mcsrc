@@ -111,7 +111,7 @@ export class JavadocCompletionProvider implements languages.CompletionItemProvid
         if (!className) {
             return [];
         }
-        const ownerReference = completionName(className);
+        const ownerReference = classReference ? completionName(className) : '';
         return this.symbols.getMembers(className).map(candidate => this.createMemberSuggestion(candidate, ownerReference, context));
     }
 
