@@ -320,54 +320,32 @@ public final class WasmInterface {
     }
 
     private static String serialize(MemberData data) {
-        // Sections: className|methods|fields|methodAccess|methodBridges; entries are comma-separated.
+        // owner|name:descriptor:access,...|name:descriptor,...|bridge=target,...
         StringBuilder result = new StringBuilder(data.className()).append('|');
-
-        // Methods: owner:name:descriptor, e.g. Example:get:()I
         String separator = "";
         for (Entry.Method method : data.methods()) {
-            result.append(separator);
-            appendMethod(result, method);
+            result.append(separator)
+                    .append(method.name()).append(':')
+                    .append(method.desc()).append(':')
+                    .append(data.methodAccess().get(method).intValue());
             separator = ",";
         }
 
-        // Fields: owner:name:descriptor, e.g. Example:value:I
         result.append('|');
         separator = "";
         for (Entry.Field field : data.fields()) {
-            result.append(separator)
-                    .append(field.owner()).append(':')
-                    .append(field.name()).append(':')
-                    .append(field.desc());
+            result.append(separator).append(field.name()).append(':').append(field.desc());
             separator = ",";
         }
 
-        // Method access flags: owner:name:descriptor:access, e.g. Example:get:()I:1 (public)
-        result.append('|');
-        separator = "";
-        for (Map.Entry<Entry.Method, Integer> entry : data.methodAccess().entrySet()) {
-            result.append(separator);
-            appendMethod(result, entry.getKey());
-            result.append(':').append(entry.getValue());
-            separator = ",";
-        }
-
-        // Bridge to implementation: e.g. Example:get:()Ljava/lang/Object;=Example:get:()Ljava/lang/String;
         result.append('|');
         separator = "";
         for (Map.Entry<Entry.Method, Entry.Method> entry : data.methodBridges().entrySet()) {
-            result.append(separator);
-            appendMethod(result, entry.getKey());
-            result.append('=');
-            appendMethod(result, entry.getValue());
+            result.append(separator).append(entry.getKey().str()).append('=').append(entry.getValue().str());
             separator = ",";
         }
 
         return result.toString();
-    }
-
-    private static void appendMethod(StringBuilder result, Entry.Method method) {
-        result.append(method.owner()).append(':').append(method.name()).append(':').append(method.desc());
     }
 
     private static IndexData deserialize(String[] classes, String[] members) {
@@ -388,31 +366,26 @@ public final class WasmInterface {
             Set<Entry.Method> methods = new HashSet<>();
             Set<Entry.Field> fields = new HashSet<>();
 
+            String owner = parts[0];
             if (!parts[1].isEmpty()) {
-                Arrays.stream(parts[1].split(","))
-                        .map(WasmInterface::parseMethod)
-                        .forEach(methods::add);
+                for (String method : parts[1].split(",")) {
+                    int separator = method.indexOf(':');
+                    String name = method.substring(0, separator);
+                    String descriptor = method.substring(separator + 1, method.lastIndexOf(':'));
+                    methods.add(new Entry.Method(owner, name, descriptor));
+                }
             }
 
             if (!parts[2].isEmpty()) {
-                Arrays.stream(parts[2].split(","))
-                        .map(WasmInterface::parseField)
-                        .forEach(fields::add);
+                for (String field : parts[2].split(",")) {
+                    int separator = field.indexOf(':');
+                    fields.add(new Entry.Field(owner, field.substring(0, separator), field.substring(separator + 1)));
+                }
             }
 
-            memberData.put(parts[0], new MemberData(parts[0], methods, fields));
+            memberData.put(owner, new MemberData(owner, methods, fields));
         }
 
         return new IndexData(classData, memberData);
-    }
-
-    private static Entry.Method parseMethod(String value) {
-        String[] parts = value.split(":", 3);
-        return new Entry.Method(parts[0], parts[1], parts[2]);
-    }
-
-    private static Entry.Field parseField(String value) {
-        String[] parts = value.split(":", 3);
-        return new Entry.Field(parts[0], parts[1], parts[2]);
     }
 }

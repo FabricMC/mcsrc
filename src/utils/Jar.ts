@@ -1,4 +1,4 @@
-import { read, type Entry, type Reader, type Zip, readBlob } from "@katana-project/zip";
+import { read, type Entry, type Reader, readBlob } from "@katana-project/zip";
 import type { JarEntryPath } from "./Names";
 
 export interface Jar {
@@ -8,35 +8,28 @@ export interface Jar {
 }
 
 export async function openJar(name: string, blob: Blob): Promise<Jar> {
-    const zip = await readBlob(blob, {
-        naive: true
-    });
-    return new JarImpl(name, blob, zip);
+    return { name, blob, entries: await openJarEntries(blob) };
 }
 
-// TODO: fix
-// export async function streamJar(name: string, url: string): Promise<Jar> {
-//     const reader = new HttpStreamReader(url);
-//     const zip = await read(reader, {
-//         naive: true
-//     });
-//     return new JarImpl(name, zip);
-// }
-
-class JarImpl implements Jar {
-    private zip: Zip;
-    public name: string;
-    public blob: Blob;
-    public entries: Partial<Record<JarEntryPath, Entry>> = {};
-
-    constructor(name: string, blob: Blob, zip: Zip) {
-        this.name = name;
-        this.blob = blob;
-        this.zip = zip;
-        zip.entries.forEach(entry => {
-            this.entries[entry.name as JarEntryPath] = entry;
-        });
+export async function openJarEntries(source: Blob | SharedArrayBuffer): Promise<Jar["entries"]> {
+    const zip = source instanceof Blob
+        ? await readBlob(source, { naive: true })
+        : await read(sharedJarReader(source), { naive: true });
+    const entries: Jar["entries"] = {};
+    for (const entry of zip.entries) {
+        entries[entry.name as JarEntryPath] = entry;
     }
+    return entries;
+}
+
+function sharedJarReader(buffer: SharedArrayBuffer): Reader {
+    const bytes = new Uint8Array(buffer);
+    // DecompressionStream needs ordinary ArrayBuffer chunks, so copy only the requested range.
+    return {
+        length: async () => bytes.length,
+        read: async (offset, size) => bytes.slice(offset, offset + size),
+        slice: async (offset, size) => new Blob([bytes.slice(offset, offset + size)]),
+    };
 }
 
 export class HttpStreamReader implements Reader {

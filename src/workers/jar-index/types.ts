@@ -1,6 +1,6 @@
 import { load } from "../../../java/build/generated/teavm/wasm-gc/mcsrc.wasm-runtime.js";
 import indexerWasm from '../../../java/build/generated/teavm/wasm-gc/mcsrc.wasm?url';
-import { openJar, type Jar } from "../../utils/Jar.js";
+import { openJarEntries, type Jar } from "../../utils/Jar.js";
 import type { ClassFilePath, ClassName } from "../../utils/Names.js";
 import { toArrayBuffer } from "../../utils/ArrayBuffer";
 
@@ -28,7 +28,7 @@ export type MemberData = {
 
 export class JarIndexer {
     #indexerFunc: Indexer | null = null;
-    #jar: Jar | null = null;
+    #entries: Jar["entries"] | null = null;
 
     getIndexer = async (): Promise<Indexer> => {
         if (!this.#indexerFunc) {
@@ -43,25 +43,25 @@ export class JarIndexer {
         return this.#indexerFunc;
     };
 
-    setJar = async (name: string, blob: Blob | null) => {
-        if (!blob) {
-            this.#jar = null;
+    setJar = async (source: Blob | SharedArrayBuffer | null) => {
+        if (!source) {
+            this.#entries = null;
             return;
         }
 
-        const [jar] = await Promise.all([openJar(name, blob), this.getIndexer()]);
-        this.#jar = jar;
+        const [entries] = await Promise.all([openJarEntries(source), this.getIndexer()]);
+        this.#entries = entries;
     };
 
     indexBatch = async (classNames: ClassFilePath[]): Promise<void> => {
-        if (!this.#jar) {
+        const entries = this.#entries;
+        if (!entries) {
             throw new Error("Jar not set in worker");
         }
 
-        const jar = this.#jar;
         const indexer = await this.getIndexer();
         const classBytes = await Promise.all(classNames.map(className => {
-            const entry = jar.entries[className];
+            const entry = entries[className];
             if (!entry) {
                 throw new Error(`Class entry not found: ${className}`);
             }
@@ -99,20 +99,22 @@ export class JarIndexer {
 
     getMemberData = async (): Promise<MemberData[]> => {
         const indexer = await this.getIndexer();
-        const raw = indexer.getMemberData();
-        return raw.map(item => {
-            let parts = item.split("|");
-            return {
-                className: parts[0] as ClassName,
-                methods: parts[1] ? parts[1].split(",") as Method[] : [],
-                fields: parts[2] ? parts[2].split(",") as Field[] : [],
-                methodAccess: Object.fromEntries((parts[3] || "").split(",").filter(Boolean).map(value => {
+        return indexer.getMemberData().map(item => {
+            const [owner, methodList, fieldList, bridges] = item.split("|");
+            const methods: Method[] = [];
+            const methodAccess: Record<string, number> = {};
+            if (methodList) {
+                for (const value of methodList.split(",")) {
                     const separator = value.lastIndexOf(":");
-                    return [value.slice(0, separator), Number(value.slice(separator + 1))];
-                })),
-                methodBridges: Object.fromEntries((parts[4] || "").split(",").filter(Boolean).map(value => value.split("=")))
+                    const key = `${owner}:${value.slice(0, separator)}` as Method;
+                    methods.push(key);
+                    methodAccess[key] = Number(value.slice(separator + 1));
+                }
             }
-        })
+            const fields = fieldList ? fieldList.split(",").map(field => `${owner}:${field}` as Field) : [];
+            const methodBridges = bridges ? Object.fromEntries(bridges.split(",").map(pair => pair.split("="))) : {};
+            return { className: owner as ClassName, methods, fields, methodAccess, methodBridges };
+        });
     };
 }
 
