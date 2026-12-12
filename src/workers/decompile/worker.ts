@@ -141,6 +141,7 @@ export class DecompileWorker {
 
             try {
                 if (targetClassNames.length > 0) {
+                    await vf.loadRuntime(this.#preferWasmRuntime, this.#version);
                     const result = await this.#decompile(jar, targetClassNames, { useCache: true, options }, nameLogger);
                     count += result.length;
                 }
@@ -168,7 +169,10 @@ export class DecompileWorker {
                 if (cached) return cached;
             }
 
-            const jar = await this.#openJar(source);
+            const [jar] = await Promise.all([
+                this.#openJar(source),
+                vf.loadRuntime(this.#preferWasmRuntime, this.#version),
+            ]);
             this.#runtimeLibraries.load(runtimeLibraries);
             const context: DecompileContext = { useCache, options };
             if (unpick && unpick.definitions.length > 0 && runtimeLibraries?.files.length) {
@@ -207,8 +211,6 @@ export class DecompileWorker {
         context: DecompileContext,
         logger?: (className: ClassName) => void,
     ): Promise<DecompileResult[]> {
-        await vf.loadRuntime(this.#preferWasmRuntime, this.#version);
-
         const allTokens: Record<string, Token[]> = {};
         let currentContent: string | undefined;
         let currentTokens: Token[] | undefined;

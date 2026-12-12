@@ -1,35 +1,35 @@
 import { notification, Progress } from "antd";
 import { useObservable } from "../utils/UseObservable";
-import { distinctUntilChanged, map } from "rxjs";
 import { indexProgress } from "../workers/jar-index/client";
+import { distinctUntilChanged, map } from "rxjs";
 import { useEffect } from "react";
 
-const distinctJarIndexProgress = indexProgress.pipe(
-    map(Math.round),
+const indexing = indexProgress.pipe(
+    map(progress => progress >= 0),
     distinctUntilChanged()
 );
 
 const IndexProgress = () => {
-    const progress = useObservable(distinctJarIndexProgress) ?? -1;
-    const percent = progress === -1 ? 100 : progress;
-    return <Progress percent={percent} />;
+    const progress = useObservable(indexProgress);
+    if (!progress) return <>Preparing index…</>;
+    return <Progress percent={progress === -1 ? 100 : progress} />;
 };
 
 const IndexProgressNotification = () => {
     const [notificationApi, contextHolder] = notification.useNotification();
 
     useEffect(() => {
-        const sub = distinctJarIndexProgress.subscribe(progress => {
-            if (progress === 0) {
+        const sub = indexing.subscribe(active => {
+            if (active) {
                 notificationApi.open({
                     key: "indexProgress",
                     placement: "bottomRight",
                     closable: false,
                     duration: 0,
-                    message: "Indexing Minecraft Jar...",
+                    message: "Indexing Minecraft JAR…",
                     description: <IndexProgress />
                 });
-            } else if (progress === -1) {
+            } else {
                 notificationApi.destroy("indexProgress");
             }
         });

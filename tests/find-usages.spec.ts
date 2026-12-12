@@ -63,6 +63,8 @@ test.describe('Find All References', () => {
 
         await page.reload();
         await waitForDecompiledContent(page, 'class NavigationUsages');
+        // Folding the imports moves the method under the pointer.
+        await expect(page.locator('.view-lines .inline-folded').first()).toBeVisible();
         await page.locator('.method-token-decoration-pointer').filter({ hasText: 'value' }).first().click({ button: 'right' });
         await page.getByRole('menuitem', { name: 'Find All References', exact: true }).hover();
         await page.keyboard.press('Enter');

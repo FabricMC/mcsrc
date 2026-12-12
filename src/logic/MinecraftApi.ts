@@ -264,6 +264,7 @@ async function cachedFetch(url: string, onProgress?: (percent: number) => void):
         return await cachedResponse.blob();
     }
 
+    onProgress?.(0);
     const response = await fetch(url);
     if (!response.ok) {
         throw new Error(`Failed to fetch ${url}: ${response.statusText}`);
@@ -287,6 +288,7 @@ async function fetchServerJar(download: VersionDownload, onProgress: (percent: n
         return cached.blob();
     }
 
+    onProgress(0);
     let blob: Blob | undefined;
     try {
         const bundle = await read(new HttpStreamReader(download.url, onProgress));
@@ -306,8 +308,6 @@ async function fetchServerJar(download: VersionDownload, onProgress: (percent: n
 }
 
 async function downloadMinecraftJar(version: VersionListEntry): Promise<MinecraftJar> {
-    minecraftLoadProgress.next({ version: version.id, stage: "downloading", percent: 0 });
-    console.log(`Downloading Minecraft jar for version: ${version.id}`);
     const versionManifest = await fetchVersionManifest(version);
     const download = versionManifest.downloads[minecraftJarSide];
     const mappings = versionManifest.downloads[`${minecraftJarSide}_mappings`];
@@ -317,7 +317,9 @@ async function downloadMinecraftJar(version: VersionListEntry): Promise<Minecraf
     }
 
     const { blob, remapped } = await prepareMinecraftJarBlob(version.id, download, mappings);
-    minecraftLoadProgress.next({ version: version.id, stage: "opening", percent: 100 });
+    if (minecraftLoadProgress.value) {
+        minecraftLoadProgress.next({ version: version.id, stage: "opening", percent: 100 });
+    }
     const jarName = minecraftJarSide === 'server' ? `${version.id}-server` : version.id;
     const jar = await openJar(jarName, blob);
     return {

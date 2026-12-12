@@ -4,8 +4,8 @@ import { diffChanges, leftDiffResult } from '../../logic/Diff';
 import { updateLineChanges } from '../../logic/LineChanges';
 import { useEffect, useRef, useState } from 'react';
 import { editor, Range } from 'monaco-editor';
-import { message, Spin } from "antd";
-import { LoadingOutlined } from '@ant-design/icons';
+import { message } from "antd";
+import { DecompileSpinner } from '../DecompileSpinner';
 import { currentResult, isDecompiling } from "../../logic/Decompiler.ts";
 import { unifiedDiff } from '../../logic/Settings';
 import { selectedFile, selectedLines, diffSelectionSide } from '../../logic/State.ts';
@@ -217,21 +217,7 @@ const DiffCode = () => {
     }, [isUnified, selectedLine?.line, selectionSide, messageApi]);
 
     return (
-        <Spin
-            indicator={<LoadingOutlined spin />}
-            size={"large"}
-            spinning={!!loading || !resultsReady || !diffEditor}
-            description="Decompiling..."
-            styles={{
-                root: {
-                    height: '100%',
-                    color: 'white'
-                },
-                container: {
-                    height: '100%',
-                }
-            }}
-        >
+        <DecompileSpinner spinning={!!loading || !resultsReady || !diffEditor}>
             {contextHolder}
             {resultsReady && <DiffEditor
                 loading={null}
@@ -258,7 +244,7 @@ const DiffCode = () => {
                     selectOnLineNumbers: false // To avoid blue flash when selecting lines
                     //tabSize: 3,
                 }} />}
-        </Spin>
+        </DecompileSpinner>
     );
 };
 

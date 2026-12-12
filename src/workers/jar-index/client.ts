@@ -1,5 +1,9 @@
 import * as Comlink from "comlink";
-import { BehaviorSubject, distinctUntilChanged, Observable, shareReplay, switchMap } from "rxjs";
+import {
+    BehaviorSubject, debounceTime, defer, distinctUntilChanged, filter, firstValueFrom,
+    from, Observable, of, shareReplay, startWith, switchMap
+} from "rxjs";
+import { isDecompiling } from "../../logic/Decompiler";
 import { minecraftJar, type MinecraftJar } from "../../logic/MinecraftApi";
 import type { ClassDataString, JarIndexer, MemberData, ReferenceKey } from "./types";
 import Dexie, { type EntityTable } from "dexie";
@@ -49,6 +53,7 @@ db.version(1).stores({
 
 // Number of classes to send to each worker in a single batch
 const batchSize = 25;
+const decompilerIdle = isDecompiling.pipe(filter(active => !active));
 
 export class JarIndex {
     readonly minecraftJar: MinecraftJar;
@@ -67,7 +72,6 @@ export class JarIndex {
 
     private indexPromise: Promise<void> | null = null;
     private memberDataPromise: Promise<MemberData[]> | null = null;
-    private classDataPromise: Promise<ClassData[]> | null = null;
 
     constructor(minecraftJar: MinecraftJar) {
         this.minecraftJar = minecraftJar;
@@ -78,7 +82,6 @@ export class JarIndex {
         this.stopWorkers();
         this.progress.complete();
         this.memberDataPromise = null;
-        this.classDataPromise = null;
         this.indexPromise = null;
     }
 
@@ -99,14 +102,14 @@ export class JarIndex {
 
     private async performIndexing(): Promise<void> {
         try {
+            // Let all JAR subscribers start their work before checking the decompiler.
+            await firstValueFrom(isDecompiling.pipe(debounceTime(0), filter(active => !active)));
+
             const startTime = performance.now();
             const workers = this.workers;
 
             this.progress.next(0);
             console.log(`Indexing minecraft jar using ${workers.length} workers`);
-
-            // Initialize all workers in parallel
-            await Promise.all(workers.map(worker => worker.c.setJar(this.minecraftJar.version, this.minecraftJar.blob)));
 
             const jar = this.minecraftJar.jar;
             const classNames = Object.keys(jar.entries)
@@ -115,16 +118,23 @@ export class JarIndex {
             let nextClass = 0;
             let completed = 0;
 
-            const promises = this.workers.map(async worker => {
-                while (nextClass < classNames.length) {
-                    const batch = classNames.slice(nextClass, nextClass + batchSize);
-                    nextClass += batch.length;
-                    await worker.c.indexBatch(batch);
+            const promises = workers.map(async worker => {
+                await worker.c.setJar(this.minecraftJar.version, this.minecraftJar.blob);
+                while (true) {
+                    await firstValueFrom(decompilerIdle);
                     if (this._workers !== workers) {
                         throw new DOMException("JAR indexing cancelled", "AbortError");
                     }
+                    if (nextClass >= classNames.length) break;
+
+                    const batch = classNames.slice(nextClass, nextClass + batchSize);
+                    nextClass += batch.length;
+                    await worker.c.indexBatch(batch);
                     completed += batch.length;
-                    this.progress.next(Math.round((completed / classNames.length) * 100));
+                    const percent = Math.max(1, Math.floor(completed * 100 / classNames.length));
+                    if (percent !== this.progress.value) {
+                        this.progress.next(percent);
+                    }
                 }
                 return worker.c.getReferenceSize();
             });
@@ -166,26 +176,27 @@ export class JarIndex {
     private async loadMemberData(): Promise<MemberData[]> {
         await this.indexJar();
         // Cache both exports on the page before releasing the worker declarations.
-        await this.getClassData();
-        const members = (await Promise.all(this.workers.map(worker => worker.c.getMemberData()))).flat();
+        const [members] = await Promise.all([
+            Promise.all(this.workers.map(worker => worker.c.getMemberData())),
+            this.getClassData(),
+        ]);
         await Promise.all(this.workers.map(worker => worker.c.clearDeclarations()));
-        return members;
+        return members.flat();
     }
 
+    // Emit null only on a cache miss so the file tree can render while indexing.
+    readonly classData = defer(() => db.classData.get(this.minecraftJar.jar.name)).pipe(
+        switchMap(cached => cached
+            ? of(cached.classes)
+            : from(this.loadClassData()).pipe(startWith(null))),
+        shareReplay({ bufferSize: 1, refCount: false })
+    );
+
     getClassData(): Promise<ClassData[]> {
-        if (!this.classDataPromise) {
-            this.classDataPromise = this.loadClassData().catch(error => {
-                this.classDataPromise = null;
-                throw error;
-            });
-        }
-        return this.classDataPromise;
+        return firstValueFrom(this.classData.pipe(filter(data => data !== null)));
     }
 
     private async loadClassData(): Promise<ClassData[]> {
-        const dbResult = await db.classData.get(this.minecraftJar.jar.name);
-        if (dbResult) return dbResult.classes;
-
         await this.indexJar();
         const raw = (await Promise.all(this.workers.map(worker => worker.c.getClassData()))).flat();
         const classes = raw.map(parseClassData);

@@ -42,7 +42,7 @@ export function ClassHistoryGutter({ codeEditor, result }: {
                 range: new Range(line, 1, line, 1),
                 options: {
                     glyphMarginClassName: 'class-history-glyph',
-                    glyphMargin: { position: editor.GlyphMarginLane.Right },
+                    glyphMargin: { position: editor.GlyphMarginLane.Left },
                     glyphMarginHoverMessage: { value: 'Show class history' },
                 },
             }]);
@@ -51,7 +51,7 @@ export function ClassHistoryGutter({ codeEditor, result }: {
         const modelChange = codeEditor.onDidChangeModel(decorate);
         const mouse = codeEditor.onMouseDown(event => {
             if (!event.event.leftButton || event.target.type !== editor.MouseTargetType.GUTTER_GLYPH_MARGIN
-                || event.target.detail.glyphMarginLane !== editor.GlyphMarginLane.Right
+                || event.target.detail.glyphMarginLane !== editor.GlyphMarginLane.Left
                 || line === undefined || event.target.position?.lineNumber !== line) return;
             event.event.preventDefault();
             event.event.stopPropagation();

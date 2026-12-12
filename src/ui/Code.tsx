@@ -8,8 +8,8 @@ import { editor, Range } from "monaco-editor";
 import { isDarkMode, isThin } from '../logic/Browser';
 import { classPaths } from '../logic/JarFile';
 import { CodeTab, getOpenTab } from '../logic/tabs';
-import { message, Spin } from 'antd';
-import { LoadingOutlined } from '@ant-design/icons';
+import { message } from 'antd';
+import { DecompileSpinner } from './DecompileSpinner';
 import { getTokenLocation } from '../logic/Tokens';
 import { getNextJumpToken, nextReferenceNavigation } from '../logic/FindAllReferences';
 import { setupJavaBytecodeLanguage } from '../utils/JavaBytecode';
@@ -348,21 +348,7 @@ const Code = () => {
     }, [editorRef.current, selectedLines]);
 
     return (
-        <Spin
-            indicator={<LoadingOutlined spin />}
-            size={"large"}
-            spinning={!!decompiling}
-            description="Decompiling..."
-            styles={{
-                root: {
-                    height: '100%',
-                    color: 'white'
-                },
-                container: {
-                    height: '100%',
-                }
-            }}
-        >
+        <DecompileSpinner spinning={!!decompiling}>
             {contextHolder}
             {javadocFile && codeEditor && decompileResult?.language === 'java' && (
                 <Suspense fallback={null}>
@@ -393,7 +379,7 @@ const Code = () => {
                     editorRef.current = codeEditor;
                     setCodeEditor(codeEditor);
                 }} />
-        </Spin>
+        </DecompileSpinner>
     );
 };
 
