@@ -9,6 +9,7 @@ import { useObservable } from "../utils/UseObservable";
 import { activeJavadocToken, getJavadocForToken } from "./Javadoc";
 import { getJavadocDraft, prepareJavadocDraft } from "./JavadocAutosave";
 import JavadocMarkdownEditor from "./editor/JavadocMarkdownEditor";
+import { t as translate, useT } from "../i18n/I18n";
 
 interface InlineHost {
     token: Token;
@@ -178,7 +179,7 @@ const JavadocInlineEditor = ({ codeEditor, result }: {
             if (!isEditing() || (error instanceof DOMException && error.name === "AbortError")) return;
             activeJavadocToken.next(null);
             const detail = error instanceof Error ? " " + error.message : "";
-            message.error("Unable to reload Javadoc from disk." + detail);
+            message.error(translate("Unable to reload Javadoc from disk.") + detail);
         });
         return () => {
             disposed = true;
@@ -204,6 +205,7 @@ const InlineForm = ({ token, onResize, onClose, closing }: {
     const status = useObservable(draft.status);
     const containerRef = useRef<HTMLElement | null>(null);
     const { token: colors } = theme.useToken();
+    const t = useT();
 
     useEffect(() => {
         return () => {
@@ -230,7 +232,7 @@ const InlineForm = ({ token, onResize, onClose, closing }: {
     return (
         <section
             ref={containerRef}
-            aria-label="Inline Javadoc editor"
+            aria-label={t("Inline Javadoc editor")}
             className="javadoc-inline-editor"
             style={{ background: colors.colorBgContainer, borderColor: colors.colorPrimary }}
             onMouseDown={event => event.stopPropagation()}
@@ -250,20 +252,20 @@ const InlineForm = ({ token, onResize, onClose, closing }: {
             />
             <Flex justify="flex-end" gap={8} className="javadoc-inline-toolbar">
                 <Typography.Text type={status === "error" ? "danger" : "secondary"} role="status">
-                    {status === "saved" && "Saved"}
-                    {status === "unsaved" && "Unsaved changes"}
-                    {status === "saving" && "Saving…"}
-                    {status === "error" && "Save failed"}
+                    {status === "saved" && t("Saved")}
+                    {status === "unsaved" && t("Unsaved changes")}
+                    {status === "saving" && t("Saving…")}
+                    {status === "error" && t("Save failed")}
                 </Typography.Text>
-                {status === "error" && <Button size="small" onClick={() => void draft.flush()}>Retry</Button>}
-                <Button size="small" onClick={handleClose} disabled={closing}>Close</Button>
+                {status === "error" && <Button size="small" onClick={() => void draft.flush()}>{t("Retry")}</Button>}
+                <Button size="small" onClick={handleClose} disabled={closing}>{t("Close")}</Button>
             </Flex>
         </section>
     );
 };
 
 function reportSaveError(error: unknown) {
-    message.error("Failed to save javadoc. Your draft has been kept; reopen the editor to retry.");
+    message.error(translate("Failed to save javadoc. Your draft has been kept; reopen the editor to retry."));
     console.error("Error saving javadoc:", error);
 }
 

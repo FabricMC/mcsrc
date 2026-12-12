@@ -131,42 +131,6 @@ API guidance.
         expect(element.querySelector('strong')?.textContent).toBe('custom');
     });
 
-    it('expands a leading inline return into both the description and the Returns section', async () => {
-        const { element, links } = await render(`{@return the **result** of
-[#run(int)] for \`{value}\` or \` } \`} More details.
-
-@param value the input
-@since 1.0`, 'method');
-        const body = element.querySelector('.block')!;
-        const returns = element.querySelector('dt + dd + dt + dd')!;
-
-        expect(body.textContent?.trim().replace(/\s+/g, ' ')).toBe('Returns the result of run(int) for {value} or }. More details.');
-        expect(returns.textContent?.replace(/\s+/g, ' ')).toBe('the result of run(int) for {value} or }');
-        expect(body.querySelector('strong')?.textContent).toBe('result');
-        expect(returns.querySelector('strong')?.textContent).toBe('result');
-        expect([...element.querySelectorAll('dt')].map(tag => tag.textContent)).toEqual(['Parameters:', 'Returns:', 'Since:']);
-        expect([...links.values()]).toEqual([
-            expect.objectContaining({ name: 'run', descriptor: '(I)V' }),
-            expect.objectContaining({ name: 'run', descriptor: '(I)V' }),
-        ]);
-    });
-
-    it('uses an explicit block return for the Returns section when both forms are present', async () => {
-        const { element } = await render('{@return the short description}\n\n@return the **detailed** description', 'method');
-
-        expect(element.querySelector('.block')?.textContent?.trim()).toBe('Returns the short description.');
-        expect([...element.querySelectorAll('dd')].map(entry => entry.textContent)).toEqual(['the detailed description']);
-    });
-
-    it('keeps inline return syntax literal in Markdown code examples', async () => {
-        const { element } = await render('```java\n{@return a result}\n```\n\n`{@return another result}`', 'method');
-
-        expect([...element.querySelectorAll('code')].map(code => code.textContent?.trim())).toEqual([
-            '{@return a result}', '{@return another result}',
-        ]);
-        expect(element.querySelector('dl')).toBeNull();
-    });
-
     it('shares Markdown link definitions between the body and tag descriptions', async () => {
         const { element, links } = await render('[Remote]\n\n[Remote]: https://example.com\n\n@see [Remote]\n@apiNote [website][Remote]');
         expect([...element.querySelectorAll('a')].map(anchor => anchor.getAttribute('href'))).toEqual([

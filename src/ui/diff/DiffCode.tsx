@@ -18,10 +18,12 @@ import {
 } from './DiffNavigation';
 import { classNameFromClassFilePath } from '../../utils/Names';
 import { createCopyPermalinkAction } from './DiffCodeContextActions.ts';
+import { useT } from '../../i18n/I18n';
 
 const IS_ANDROID_CHROME = /Android/.test(navigator.userAgent) && /Chrome/.test(navigator.userAgent);
 
 const DiffCode = () => {
+    const t = useT();
     const leftResult = useObservable(getLeftDiff().result);
     const rightResult = useObservable(getRightDiff().result);
     const editorRef = useRef<editor.IStandaloneDiffEditor | null>(null);
@@ -213,15 +215,15 @@ const DiffCode = () => {
             selectedLines.next(null);
             diffSelectionSide.next(null);
         }
-        messageApi.warning("Left line selection is not supported in unified mode.");
-    }, [isUnified, selectedLine?.line, selectionSide, messageApi]);
+        messageApi.warning(t('Left line selection is not supported in unified mode.'));
+    }, [isUnified, selectedLine?.line, selectionSide, messageApi, t]);
 
     return (
         <Spin
             indicator={<LoadingOutlined spin />}
             size={"large"}
             spinning={!!loading || !resultsReady || !diffEditor}
-            description="Decompiling..."
+            description={t('Decompiling...')}
             styles={{
                 root: {
                     height: '100%',

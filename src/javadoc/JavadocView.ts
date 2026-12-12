@@ -6,6 +6,7 @@ import { getTokenLocation, type Token } from '../logic/Tokens';
 import type { DecompileResult } from '../workers/decompile/types';
 import type { JavadocSymbols } from './editor/JavadocSymbols';
 import { renderJavadocMarkdown } from './JavadocMarkdown';
+import { t } from '../i18n/I18n';
 
 export function createRawJavadocView(
     codeEditor: editor.IStandaloneCodeEditor,
@@ -47,7 +48,7 @@ export function createJavadocView(
     const { html, links } = renderJavadocMarkdown(markdown, symbols, { kind: token.type });
     const domNode = document.createElement('section');
     domNode.className = 'javadoc-rendered';
-    domNode.setAttribute('aria-label', 'Javadoc');
+    domNode.setAttribute('aria-label', t('Javadoc'));
     codeEditor.applyFontInfo(domNode);
     domNode.innerHTML = html;
     domNode.onmousedown = event => event.stopPropagation();

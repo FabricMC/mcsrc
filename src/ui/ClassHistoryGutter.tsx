@@ -9,6 +9,7 @@ import { useObservable } from '../utils/UseObservable';
 import type { DecompileResult } from '../workers/decompile/types';
 import { ClassHistoryPopup, type HistoryChooser } from './history/ClassHistoryPopup';
 import './ClassHistoryGutter.css';
+import { useT } from '../i18n/I18n';
 
 export function ClassHistoryGutter({ codeEditor, result }: {
     codeEditor: editor.IStandaloneCodeEditor | null;
@@ -18,6 +19,7 @@ export function ClassHistoryGutter({ codeEditor, result }: {
     const selectedVersion = useObservable(selectedMinecraftVersion);
     const showIcons = useObservable(showClassHistoryIcons.observable);
     const [chooser, setChooser] = useState<HistoryChooser | null>(null);
+    const t = useT();
 
     useEffect(() => {
         setChooser(null);
@@ -43,7 +45,7 @@ export function ClassHistoryGutter({ codeEditor, result }: {
                 options: {
                     glyphMarginClassName: 'class-history-glyph',
                     glyphMargin: { position: editor.GlyphMarginLane.Right },
-                    glyphMarginHoverMessage: { value: 'Show class history' },
+                    glyphMarginHoverMessage: { value: t('Show class history') },
                 },
             }]);
         };
@@ -68,7 +70,7 @@ export function ClassHistoryGutter({ codeEditor, result }: {
             modelChange.dispose();
             mouse.dispose();
         };
-    }, [codeEditor, result, versions, selectedVersion, showIcons]);
+    }, [codeEditor, result, versions, selectedVersion, showIcons, t]);
 
     const close = useCallback(() => setChooser(null), []);
     return chooser && <ClassHistoryPopup key={`${chooser.className}:${chooser.currentVersion}`} chooser={chooser} onClose={close} />;

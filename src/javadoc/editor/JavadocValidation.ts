@@ -1,5 +1,6 @@
 import type { JavadocDeclaration } from './JavadocDeclaration';
 import { readJavadocBlockTags, type JavadocBlockTag } from './JavadocBlockTags';
+import { t } from '../../i18n/I18n';
 
 export interface JavadocDiagnostic {
     severity: 'error' | 'warning';
@@ -37,24 +38,24 @@ function validateParameters(tags: JavadocBlockTag[], declaration: JavadocDeclara
 
         const name = tag.parameter;
         if (!name) {
-            diagnostics.push(diagnostic(tag, 'warning', 'missing-parameter-name', 'Specify a parameter name after @param.'));
+            diagnostics.push(diagnostic(tag, 'warning', 'missing-parameter-name', t('Specify a parameter name after @param.')));
             continue;
         }
         const index = expected.indexOf(name);
         if (index < 0) {
-            diagnostics.push(diagnostic(tag, 'error', 'unknown-parameter', `Unknown parameter '${name}'.`, true));
+            diagnostics.push(diagnostic(tag, 'error', 'unknown-parameter', t("Unknown parameter '{0}'.", name), true));
         }
         if (seen.has(name)) {
-            diagnostics.push(diagnostic(tag, 'error', 'duplicate-parameter', `Parameter '${name}' is already documented.`, true));
+            diagnostics.push(diagnostic(tag, 'error', 'duplicate-parameter', t("Parameter '{0}' is already documented.", name), true));
         } else if (index >= 0) {
             if (index < highestIndex) {
-                diagnostics.push(diagnostic(tag, 'warning', 'parameter-order', 'Document type parameters first, then value parameters in declaration order.', true));
+                diagnostics.push(diagnostic(tag, 'warning', 'parameter-order', t('Document type parameters first, then value parameters in declaration order.'), true));
             }
             highestIndex = Math.max(highestIndex, index);
         }
         seen.add(name);
         if (!tag.description.trim()) {
-            diagnostics.push(diagnostic(tag, 'warning', 'missing-description', `Add a description for parameter '${name}'.`, true));
+            diagnostics.push(diagnostic(tag, 'warning', 'missing-description', t("Add a description for parameter '{0}'.", name), true));
         }
     }
     return diagnostics;
@@ -69,7 +70,7 @@ function validateTagOrder(tags: JavadocBlockTag[]): JavadocDiagnostic[] {
         if (rank < 0) continue;
 
         if (rank < highestRank) {
-            diagnostics.push(diagnostic(tag, 'warning', 'tag-order', `Place @${tag.name} before @${precedingTag}.`));
+            diagnostics.push(diagnostic(tag, 'warning', 'tag-order', t('Place @{0} before @{1}.', tag.name, precedingTag)));
         } else {
             highestRank = rank;
             precedingTag = tag.name;

@@ -5,6 +5,7 @@ import { BehaviorSubject, distinctUntilChanged } from "rxjs";
 import { activeJavadocFile } from "../javadoc/JavadocState";
 import { mobileDrawerOpen } from "../logic/State";
 import { useObservable } from "../utils/UseObservable";
+import { useT } from "../i18n/I18n";
 
 const UnpickEditor = lazy(() => import("./UnpickEditor"));
 
@@ -15,12 +16,13 @@ activeJavadocFile.pipe(distinctUntilChanged()).subscribe(() => unpickEditorOpen.
 export function UnpickEditorButton() {
     const source = useObservable(activeJavadocFile);
     const open = useObservable(unpickEditorOpen);
+    const t = useT();
     if (source?.kind !== "directory" || !source.unpickDirectory) return null;
 
     const disabled = !source.runtimeLibraries;
-    let title = open ? "Hide Unpick editor" : "Show Unpick editor";
+    let title = open ? t("Hide Unpick editor") : t("Show Unpick editor");
     if (disabled) {
-        title = "Unpick is disabled because runtime JARs are unavailable. Run ./gradlew prepareMcSrc and reopen the project.";
+        title = t("Unpick is disabled because runtime JARs are unavailable. Run ./gradlew prepareMcSrc and reopen the project.");
     }
 
     return (
@@ -29,7 +31,7 @@ export function UnpickEditorButton() {
                 type={open ? "primary" : "default"}
                 danger={disabled}
                 icon={<ProductFilled />}
-                aria-label="Unpick editor"
+                aria-label={t("Unpick editor")}
                 aria-disabled={disabled}
                 aria-pressed={open}
                 onClick={() => {

@@ -13,6 +13,7 @@ import { validateUnpickDefinitions, type UnpickDefinition } from "./UnpickDefini
 import { changeUnpickFile, parentPath, readUnpickFiles, renameUnpickFile } from "./UnpickFiles";
 import { useUnpickMethodWarnings } from "./UnpickMethodWarnings";
 import { useUnpickSymbolCompletion } from "./useUnpickSymbolCompletion";
+import { t } from "../i18n/I18n";
 
 const AUTOSAVE_DELAY = 2000;
 const MARKER_OWNER = "unpick-validation";
@@ -236,7 +237,7 @@ export function useUnpickEditor(source: JavadocDirectorySource, directory: FileS
             const input = nameEdit.name.trim();
             const baseName = isFile ? input.replace(/\.unpick$/, "") : input;
             if (!baseName || baseName === "." || baseName === ".." || /[/\\:\0]/.test(baseName)) {
-                throw new Error(isFile ? "Enter a valid file name." : "Enter a valid folder name.");
+                throw new Error(isFile ? t("Enter a valid file name.") : t("Enter a valid folder name."));
             }
             const name = isFile ? baseName + ".unpick" : baseName;
             const path = folder ? folder + "/" + name : name;
@@ -248,7 +249,7 @@ export function useUnpickEditor(source: JavadocDirectorySource, directory: FileS
                 const nextContents = new Map(savedContents.value);
                 const content = originalPath ? nextContents.get(originalPath) : "unpick v4\n";
                 if (content === undefined || (originalPath && failedWrites.value.has(originalPath))) {
-                    throw new Error("Save or discard unsaved changes first.");
+                    throw new Error(t("Save or discard unsaved changes first."));
                 }
                 if (originalPath) {
                     await renameUnpickFile(directory, originalPath, path, content);

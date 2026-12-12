@@ -2,6 +2,7 @@ import { BehaviorSubject, concatMap, debounce, distinctUntilChanged, EMPTY, filt
 import type { Token } from "../logic/Tokens";
 import { activeJavadocFile, getJavadocForToken, publishJavadocChange, saveTokenJavadoc } from "./Javadoc";
 import { readJavadocDirectory, readJavadocFile } from "./JavadocStorage";
+import { t } from "../i18n/I18n";
 
 const AUTOSAVE_DELAY = 2000;
 const drafts = new BehaviorSubject<ReadonlyMap<string, JavadocDraft>>(new Map());
@@ -22,7 +23,7 @@ saveRequests.pipe(concatMap(save => save())).subscribe();
 export async function flushJavadocDrafts() {
     await Promise.all(Array.from(drafts.value.values(), draft => draft.flush()));
     if (drafts.value.size > 0) {
-        throw new Error("Save the current Javadoc changes before continuing.");
+        throw new Error(t("Save the current Javadoc changes before continuing."));
     }
 }
 

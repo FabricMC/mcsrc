@@ -3,10 +3,12 @@ import { useEffect, useState } from "react";
 import { useObservable } from "../utils/UseObservable";
 import { showStructureEvent } from "../logic/Keybinds";
 import StructureView from "./StructureView";
+import { useT } from '../i18n/I18n';
 
 const StructureModal = () => {
     const showEvent = useObservable(showStructureEvent);
     const [open, setOpen] = useState(false);
+    const t = useT();
 
     useEffect(() => {
         if (showEvent) {
@@ -16,7 +18,7 @@ const StructureModal = () => {
 
     return (
         <Modal
-            title="Structure"
+            title={t('Structure')}
             open={open}
             onCancel={() => setOpen(false)}
             footer={null}

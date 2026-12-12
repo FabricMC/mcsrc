@@ -1,6 +1,7 @@
 import { readJavadocBlockTags, type JavadocBlockTag } from './JavadocBlockTags';
 import type { JavadocDeclaration } from './JavadocDeclaration';
 import { getJavadocTagRank, type JavadocDiagnostic } from './JavadocValidation';
+import { t } from '../../i18n/I18n';
 
 interface TagBlock {
     tag: JavadocBlockTag;
@@ -59,14 +60,14 @@ export function getJavadocQuickFix(markdown: string, declaration: JavadocDeclara
         case 'missing-parameter-name':
             if (!target || target.tag.name !== 'param') return undefined;
             return {
-                title: `Remove ${target.tag.parameter ? `@param ${target.tag.parameter}` : 'incomplete @param'} tag`,
+                title: t('Remove {0} tag', target.tag.parameter ? `@param ${target.tag.parameter}` : t('incomplete @param')),
                 text: render(blocks.filter(block => block !== target)),
             };
         case 'parameter-order':
-            return { title: 'Reorder @param tags to match the declaration', text: render(reorderBlocks(blocks, parameterRank)) };
+            return { title: t('Reorder @param tags to match the declaration'), text: render(reorderBlocks(blocks, parameterRank)) };
         case 'tag-order': {
             const ordered = reorderBlocks(blocks, tag => getJavadocTagRank(tag.name));
-            return { title: 'Reorder Javadoc tags', text: render(reorderBlocks(ordered, parameterRank)) };
+            return { title: t('Reorder Javadoc tags'), text: render(reorderBlocks(ordered, parameterRank)) };
         }
         default:
             return undefined;

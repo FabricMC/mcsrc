@@ -2,6 +2,7 @@ import { collectFiles, getDirectory, isNotFoundError } from "./DirectoryFiles";
 import { readJavadocDirectory, type JavadocDirectorySource } from "./JavadocStorage";
 import type { RuntimeLibrariesConfig } from "./RuntimeLibraries";
 import { readUnpickFiles } from "../unpick/UnpickFiles";
+import { t } from "../i18n/I18n";
 
 export interface AnnotaterConfig {
     /** Path to the Enigma mappings subdirectory, relative to the project root. */
@@ -58,14 +59,14 @@ function parseAnnotaterConfig(json: string): AnnotaterConfig {
     if (typeof config !== "object" || config === null
         || !("version" in config) || typeof config.version !== "string" || !config.version.trim()
         || !("mappings" in config) || typeof config.mappings !== "string") {
-        throw new Error('config.json must contain a Minecraft "version" and a relative "mappings" directory path.');
+        throw new Error(t('config.json must contain a Minecraft "version" and a relative "mappings" directory path.'));
     }
 
     for (const key of ["mappings", "runtimeLibraries", "unpickDefinitions"] as const) {
         const value = config[key as keyof typeof config];
         if (value === undefined) continue;
         if (typeof value !== "string" || value.split("/").some(part => !part || part === "." || part === ".." || /[\\:]/.test(part))) {
-            throw new Error(`The "${key}" path must point to a subdirectory, using forward slashes.`);
+            throw new Error(t('The "{0}" path must point to a subdirectory, using forward slashes.', key));
         }
     }
 

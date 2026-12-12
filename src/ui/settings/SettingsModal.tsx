@@ -9,14 +9,16 @@ import CodeSettings from "./CodeSettings";
 import KeybindsSettings from "./KeybindsSettings";
 import PerformanceSettings from "./PerformanceSettings";
 import ToolsSettings from "./ToolsSettings";
+import { useT } from '../../i18n/I18n';
 
 export const settingsModalOpen = new BehaviorSubject<boolean>(false);
 
 export const SettingsModalButton = () => {
+    const t = useT();
     return (
-        <Tooltip title="Settings">
+        <Tooltip title={t('Settings')}>
             <Button
-                aria-label="Settings"
+                aria-label={t('Settings')}
                 icon={<SettingOutlined />}
                 type="default"
                 onClick={() => settingsModalOpen.next(true)}
@@ -26,21 +28,22 @@ export const SettingsModalButton = () => {
 };
 
 const SettingsModal = () => {
+    const t = useT();
     const isModalOpen = useObservable(settingsModalOpen);
     const isSmall = useObservable(isThin);
     const [activeSection, setActiveSection] = useState("appearance");
     const { token } = antTheme.useToken();
     const sections = [
-        { key: 'appearance', label: 'Appearance', icon: <AppstoreOutlined aria-hidden="true" />, content: <AppearanceSettings /> },
-        { key: 'code', label: 'Code', icon: <CodeOutlined aria-hidden="true" />, content: <CodeSettings /> },
-        { key: 'performance', label: 'Performance', icon: <ThunderboltOutlined aria-hidden="true" />, content: <PerformanceSettings /> },
+        { key: 'appearance', label: t('Appearance'), icon: <AppstoreOutlined aria-hidden="true" />, content: <AppearanceSettings /> },
+        { key: 'code', label: t('Code'), icon: <CodeOutlined aria-hidden="true" />, content: <CodeSettings /> },
+        { key: 'performance', label: t('Performance'), icon: <ThunderboltOutlined aria-hidden="true" />, content: <PerformanceSettings /> },
         {
             key: 'keybinds',
-            label: 'Keybinds',
+            label: t('Keybinds'),
             icon: <KeyOutlined aria-hidden="true" />,
             content: <KeybindsSettings />,
         },
-        { key: 'tools', label: 'Tools', icon: <ToolOutlined aria-hidden="true" />, content: <ToolsSettings onClose={() => settingsModalOpen.next(false)} /> },
+        { key: 'tools', label: t('Tools'), icon: <ToolOutlined aria-hidden="true" />, content: <ToolsSettings onClose={() => settingsModalOpen.next(false)} /> },
     ];
 
     useEffect(() => {
@@ -51,7 +54,7 @@ const SettingsModal = () => {
 
     return (
         <Modal
-            title="Settings"
+            title={t('Settings')}
             width={isSmall ? '100%' : 740}
             style={isSmall ? { top: 0, margin: 0, maxWidth: '100%', paddingBottom: 0 } : undefined}
             destroyOnHidden
@@ -72,11 +75,11 @@ const SettingsModal = () => {
             <Flex vertical={isSmall} style={{ height: '100%' }}>
                 <Flex vertical style={{ width: isSmall ? '100%' : 192, flexShrink: 0, background: token.colorFillAlter }}>
                     <Typography.Title level={5} style={{ margin: 0, padding: '20px 24px' }}>
-                        Settings
+                        {t('Settings')}
                     </Typography.Title>
                     <div style={{ overflowX: 'auto' }}>
                         <Menu
-                            aria-label="Settings categories"
+                            aria-label={t('Settings categories')}
                             mode={isSmall ? 'horizontal' : 'inline'}
                             disabledOverflow={isSmall}
                             selectedKeys={[activeSection]}

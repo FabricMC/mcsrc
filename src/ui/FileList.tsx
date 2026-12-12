@@ -17,6 +17,7 @@ import { jarIndex, type ClassData } from '../workers/jar-index/client';
 import { ClassDataIcon, JavaIcon, PackageIcon } from './intellij-icons';
 import { DEFAULT_VERSION, vineflowerVersionToPermalinkVersion } from '../logic/vineflower/versions';
 import { classNameFromClassFilePath, dottedClassNameFromClassName, isClassFilePath, toClassName, withoutClassExtension, type ClassFilePath } from '../utils/Names';
+import { t } from '../i18n/I18n';
 
 const classData: Observable<Map<string, ClassData> | null> = combineLatest([
     jarIndex,
@@ -128,14 +129,14 @@ function getPathKeys(filePath: string): Key[] {
 
 const handleCopyContent = async (path: ClassFilePath, jar: MinecraftJar) => {
     try {
-        message.loading({ content: 'Decompiling...', key: 'copy-content' });
+        message.loading({ content: t('Decompiling...'), key: 'copy-content' });
         await setOptions(getDecompilerOptions(displayLambdas.value));
         const result = await decompileClass(classNameFromClassFilePath(path), jar.jar);
         await navigator.clipboard.writeText(result.source);
-        message.success({ content: 'Content copied to clipboard', key: 'copy-content' });
+        message.success({ content: t('Content copied to clipboard'), key: 'copy-content' });
     } catch (e) {
         console.error(e);
-        message.error({ content: 'Failed to copy content', key: 'copy-content' });
+        message.error({ content: t('Failed to copy content'), key: 'copy-content' });
     }
 };
 
@@ -182,50 +183,50 @@ const getMenuItems = (
     return [
         {
             key: 'copy-package-path',
-            label: renderLabel('Copy Package Path', packagePath),
+            label: renderLabel(t('Copy Package Path'), packagePath),
             onClick: () => {
                 void navigator.clipboard.writeText(packagePath);
-                message.success('Package Path copied');
+                message.success(t('Package Path copied'));
             }
         },
         {
             key: 'copy-path',
-            label: renderLabel('Copy Path', path),
+            label: renderLabel(t('Copy Path'), path),
             onClick: () => {
                 void navigator.clipboard.writeText(path);
-                message.success('Path copied');
+                message.success(t('Path copied'));
             }
         },
         {
             key: 'copy-filename',
-            label: renderLabel('Copy Filename', filename),
+            label: renderLabel(t('Copy Filename'), filename),
             onClick: () => {
                 void navigator.clipboard.writeText(filename);
-                message.success('Filename copied');
+                message.success(t('Filename copied'));
             }
         },
         {
             key: 'copy-package-unpick-scope',
-            label: renderLabel('Copy Package Unpick Scope', `@scope package ${packagePath.replaceAll("/", ".")}`),
+            label: renderLabel(t('Copy Package Unpick Scope'), `@scope package ${packagePath.replaceAll("/", ".")}`),
             onClick: () => {
                 void navigator.clipboard.writeText(`@scope package ${packagePath.replaceAll("/", ".")}`);
-                message.success('Package Unpick Scope copied');
+                message.success(t('Package Unpick Scope copied'));
             }
         },
         {
             key: 'copy-link',
-            label: renderLabel('Copy Link', link),
+            label: renderLabel(t('Copy Link'), link),
             onClick: () => {
                 if (link) {
                     void navigator.clipboard.writeText(link);
-                    message.success('Link copied');
+                    message.success(t('Link copied'));
                 }
             },
             disabled: !link || !isFile
         },
         {
             key: 'copy-content',
-            label: 'Copy File Content',
+            label: t('Copy File Content'),
             onClick: () => {
                 if (isFile) handleCopyItem(path);
             },
@@ -233,7 +234,7 @@ const getMenuItems = (
         },
         {
             key: 'find-all-references',
-            label: 'Find All References',
+            label: t('Find All References'),
             onClick: () => {
                 referencesQuery.next(toClassName(path));
             },

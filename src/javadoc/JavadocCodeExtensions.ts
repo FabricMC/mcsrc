@@ -14,6 +14,7 @@ import { JavadocSymbols } from "./editor/JavadocSymbols";
 import { createJavadocView, createRawJavadocView } from "./JavadocView";
 import { classNameFromClassFilePath, isClassFilePath, type ClassName } from "../utils/Names";
 import { autoJarIndex, renderJavadoc } from "../logic/Settings";
+import { t } from "../i18n/I18n";
 
 type monaco = typeof import("monaco-editor");
 
@@ -105,7 +106,7 @@ export function applyJavadocCodeExtensions(monaco: monaco, editor: editor.IStand
                     },
                     command: {
                         id: EDIT_JAVADOC_COMMAND_ID,
-                        title: "Edit Javadoc",
+                        title: t("Edit Javadoc"),
                         arguments: [token]
                     }
                 });
@@ -121,7 +122,7 @@ export function applyJavadocCodeExtensions(monaco: monaco, editor: editor.IStand
 
     const editJavadocCommand = monaco.editor.addEditorAction({
         id: EDIT_JAVADOC_COMMAND_ID,
-        label: 'Edit Javadoc',
+        label: t('Edit Javadoc'),
         run: function (editor, ...args) {
             const token = args[0] as Token;
             activeJavadocToken.next(token);

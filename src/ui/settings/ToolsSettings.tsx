@@ -5,16 +5,18 @@ import JavadocFilePicker from "../../javadoc/JavadocFilePicker";
 import { openLauncherMeta } from "../../logic/LauncherMeta";
 import { useObservable } from "../../utils/UseObservable";
 import { modalOpen } from "../JarDecompilerModal";
+import { useT } from '../../i18n/I18n';
 
 const ToolsSettings = ({ onClose }: { onClose: () => void }) => {
     const javadocFile = useObservable(activeJavadocFile);
+    const t = useT();
 
     return (
         <Flex vertical gap="large">
             <Flex vertical align="flex-start" gap="middle">
-                <Typography.Text strong>Launcher metadata</Typography.Text>
+                <Typography.Text strong>{t('Launcher metadata')}</Typography.Text>
                 <Typography.Text type="secondary">
-                    Inspect version manifests, libraries, launch arguments, and Java runtime downloads.
+                    {t('Inspect version manifests, libraries, launch arguments, and Java runtime downloads.')}
                 </Typography.Text>
                 <Button
                     icon={<FileTextOutlined />}
@@ -23,40 +25,40 @@ const ToolsSettings = ({ onClose }: { onClose: () => void }) => {
                         openLauncherMeta();
                     }}
                 >
-                    Open metadata explorer
+                    {t('Open metadata explorer')}
                 </Button>
             </Flex>
             <Divider style={{ marginBlock: 0 }} />
             <Flex vertical gap="middle">
                 <Space>
-                    <Typography.Text strong>JavaDoc</Typography.Text>
-                    {javadocFile && <Tag>Active</Tag>}
+                    <Typography.Text strong>{t('JavaDoc')}</Typography.Text>
+                    {javadocFile && <Tag>{t('Active')}</Tag>}
                 </Space>
                 <Typography.Text type="secondary">
-                    Open or create Tiny v2 or Enigma mappings, or load an Annotater project to view and edit documentation.
+                    {t('Open or create Tiny v2 or Enigma mappings, or load an Annotater project to view and edit documentation.')}
                 </Typography.Text>
                 <Flex wrap gap="small">
                     <JavadocFilePicker onOpen={onClose} />
                     {javadocFile && <Button icon={<CloseOutlined />} onClick={deactivateJavadocFile}>
-                        Exit Javadoc mode
+                        {t('Exit Javadoc mode')}
                     </Button>}
                 </Flex>
             </Flex>
             <Divider style={{ marginBlock: 0 }} />
             <Flex vertical align="flex-start" gap="middle">
                 <Space>
-                    <Typography.Text strong>Decompile entire JAR</Typography.Text>
-                    <Tag color="orange">Experimental</Tag>
+                    <Typography.Text strong>{t('Decompile entire JAR')}</Typography.Text>
+                    <Tag color="orange">{t('Experimental')}</Tag>
                 </Space>
                 <Typography.Text type="secondary">
-                    Decompile every class in the selected JAR and cache the results for later browsing.
+                    {t('Decompile every class in the selected JAR and cache the results for later browsing.')}
                 </Typography.Text>
                 <Button
                     data-testid="jar-decompiler"
                     icon={<JavaOutlined />}
                     onClick={() => modalOpen.next(true)}
                 >
-                    Configure decompilation…
+                    {t('Configure decompilation…')}
                 </Button>
             </Flex>
         </Flex>

@@ -7,6 +7,7 @@ import { minecraftVersions, type VersionListEntry } from "../logic/MinecraftApi"
 import { selectedMinecraftVersion } from "../logic/State";
 import { useObservable } from "../utils/UseObservable";
 import { favoriteMinecraftVersions, showSnapshotVersions } from "../logic/Settings";
+import { useT } from '../i18n/I18n';
 
 const EMPTY_FAVORITE_VERSIONS: string[] = [];
 
@@ -29,6 +30,7 @@ function VersionSelector({
     size,
     disabled = false,
 }: VersionSelectorProps) {
+    const t = useT();
     const versions = useObservable(versionsSource);
     const currentVersion = useObservable(selectedVersion);
     const favoriteVersions = useObservable(favoriteMinecraftVersions.observable) ?? EMPTY_FAVORITE_VERSIONS;
@@ -73,15 +75,15 @@ function VersionSelector({
             <Flex gap={6}>
                 <Input
                     allowClear
-                    aria-label="Search Minecraft versions"
-                    placeholder="Search versions"
+                    aria-label={t('Search Minecraft versions')}
+                    placeholder={t('Search versions')}
                     prefix={<SearchOutlined />}
                     value={query}
                     onChange={event => setQuery(event.target.value)}
                 />
-                <Tooltip title={showSnapshots ? "Hide snapshots" : "Show snapshots"}>
+                <Tooltip title={showSnapshots ? t('Hide snapshots') : t('Show snapshots')}>
                     <Button
-                        aria-label={showSnapshots ? "Hide snapshots" : "Show snapshots"}
+                        aria-label={showSnapshots ? t('Hide snapshots') : t('Show snapshots')}
                         aria-pressed={showSnapshots}
                         icon={showSnapshots ? <EyeOutlined /> : <EyeInvisibleOutlined />}
                         onClick={() => {
@@ -90,7 +92,7 @@ function VersionSelector({
                     />
                 </Tooltip>
             </Flex>
-            <div className="version-popover-list" role="listbox" aria-label="Minecraft versions">
+            <div className="version-popover-list" role="listbox" aria-label={t('Minecraft versions')}>
                 {filteredVersions.length > 0 ? filteredVersions.map((version, index) => {
                     const favorite = favoriteSet.has(version.id);
                     const selected = version.id === selectedVersionId;
@@ -109,9 +111,9 @@ function VersionSelector({
                                 <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                                     {version.id}
                                 </span>
-                                <Tooltip title={favorite ? "Remove favorite" : "Favorite version"}>
+                                <Tooltip title={favorite ? t('Remove favorite') : t('Favorite version')}>
                                     <Button
-                                        aria-label={favorite ? `Remove ${version.id} from favorites` : `Favorite ${version.id}`}
+                                        aria-label={favorite ? t('Remove {0} from favorites', version.id) : t('Favorite {0}', version.id)}
                                         icon={favorite ? <StarFilled /> : <StarOutlined />}
                                         shape="circle"
                                         size="small"
@@ -127,7 +129,7 @@ function VersionSelector({
                         </Fragment>
                     );
                 }) : (
-                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No versions found" />
+                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('No versions found')} />
                 )}
             </div>
         </Flex>

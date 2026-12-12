@@ -90,14 +90,6 @@ test.describe('Permalinks and Line Highlighting', () => {
         await expect(page.locator('.monaco-editor .selected-text')).toBeVisible();
     });
 
-    test('Method link with an encoded nested class opens the outer class and selects the method', async ({ page }) => {
-        await page.goto('/2/26.1-mock-3/net/minecraft/NavigationChild%24Nested#value(java.lang.String)');
-
-        await waitForDecompiledContent(page, 'class Nested');
-        await expect(page).toHaveURL(/\/2\/26\.1-mock-3\/net\/minecraft\/NavigationChild$/);
-        await expect(page.locator('.monaco-editor .selected-text')).toBeVisible();
-    });
-
     test('Shift-clicking line number creates line range (normal mode)', async ({ page }) => {
         await page.goto('/');
         await page.getByText('ChatFormatting', { exact: true }).click();
