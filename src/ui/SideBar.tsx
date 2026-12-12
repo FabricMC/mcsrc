@@ -83,6 +83,7 @@ const SideBar = () => {
                     <Input
                         ref={searchRef}
                         type="search"
+                        defaultValue={searchQuery.value}
                         placeholder={`Search ${currentSearchType}`}
                         allowClear
                         onChange={onChange}

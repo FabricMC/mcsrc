@@ -1,7 +1,7 @@
 import type { ClassData } from '../workers/jar-index/client';
 import type { Field, MemberData, Method } from '../workers/jar-index/types';
 import type { ClassName } from '../utils/Names';
-import type { Token } from './Tokens';
+import type { MemberToken, Token } from './Tokens';
 import { isAbstract, isInterface, isRecord } from '../utils/Classfile';
 
 const PRIVATE = 0x0002;
@@ -149,6 +149,26 @@ export class HierarchyNavigation {
 
     getClassData(className: ClassName): ClassData | undefined {
         return this.classes.get(className);
+    }
+
+    findDeclaration({ className, name, descriptor, type }: MemberToken): ClassName {
+        const visited = new Set<ClassName>();
+        const pending = [className];
+        while (pending.length > 0) {
+            const owner = pending.pop()!;
+            if (visited.has(owner)) continue;
+            visited.add(owner);
+
+            const key: Method | Field = `${owner}:${name}:${descriptor}`;
+            const declared = type === 'method'
+                ? this.methodAccess.get(owner)?.[key] !== undefined
+                : this.fields.get(owner)?.has(key);
+            if (declared) return owner;
+
+            // Search the superclass before interfaces, in declaration order.
+            pending.push(...this.parentNames(owner).reverse());
+        }
+        return className;
     }
 
     recordAccessor(className: ClassName, name: string, descriptor: string): Method | undefined {

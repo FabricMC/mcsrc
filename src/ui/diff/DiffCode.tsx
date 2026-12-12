@@ -1,12 +1,12 @@
 import { DiffEditor, useMonaco } from '@monaco-editor/react';
 import { useObservable } from '../../utils/UseObservable';
-import { getDiffChanges, getLeftDiff, getRightDiff } from '../../logic/Diff';
+import { diffChanges, leftDiffResult } from '../../logic/Diff';
 import { updateLineChanges } from '../../logic/LineChanges';
 import { useEffect, useRef, useState } from 'react';
 import { editor, Range } from 'monaco-editor';
 import { message, Spin } from "antd";
 import { LoadingOutlined } from '@ant-design/icons';
-import { isDecompiling } from "../../logic/Decompiler.ts";
+import { currentResult, isDecompiling } from "../../logic/Decompiler.ts";
 import { unifiedDiff } from '../../logic/Settings';
 import { selectedFile, selectedLines, diffSelectionSide } from '../../logic/State.ts';
 import { isDarkMode } from '../../logic/Browser';
@@ -22,8 +22,8 @@ import { createCopyPermalinkAction } from '../CodeContextActions';
 const IS_ANDROID_CHROME = /Android/.test(navigator.userAgent) && /Chrome/.test(navigator.userAgent);
 
 const DiffCode = () => {
-    const leftResult = useObservable(getLeftDiff().result);
-    const rightResult = useObservable(getRightDiff().result);
+    const leftResult = useObservable(leftDiffResult);
+    const rightResult = useObservable(currentResult);
     const editorRef = useRef<editor.IStandaloneDiffEditor | null>(null);
     const modelsRef = useRef<editor.IDiffEditorModel | null>(null);
     const [diffEditor, setDiffEditor] = useState<editor.IStandaloneDiffEditor | null>(null);
@@ -32,7 +32,7 @@ const DiffCode = () => {
     const [editorsReady, setEditorsReady] = useState(false);
     const loading = useObservable(isDecompiling);
     const currentPath = useObservable(selectedFile);
-    const changes = useObservable(getDiffChanges());
+    const changes = useObservable(diffChanges);
     const currentClass = currentPath && classNameFromClassFilePath(currentPath);
     const changeState = currentPath && changes?.get(currentPath)?.state;
     const leftReady = !!currentClass && leftResult?.className === currentClass;

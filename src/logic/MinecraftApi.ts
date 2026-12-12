@@ -99,6 +99,7 @@ export interface MinecraftLoadProgress {
 }
 
 export const minecraftLoadProgress = new BehaviorSubject<MinecraftLoadProgress | undefined>(undefined);
+export const minecraftLoadFailed = new Subject<string>();
 export const queuedMinecraftVersions = new BehaviorSubject<string[]>([]);
 
 interface MinecraftLoadRequest {
@@ -147,20 +148,30 @@ function queueMinecraftJar(version: VersionListEntry): Observable<MinecraftJar> 
 
 export const REMAPPED_JAR_CACHE_VERSION = 7;
 
-export const minecraftJar = minecraftJarPipeline(selectedMinecraftVersion);
-export function minecraftJarPipeline(source$: Observable<string | null>): Observable<MinecraftJar> {
-    return combineLatest([
-        source$.pipe(
-            filter(id => id !== null),
-            distinctUntilChanged()
-        ),
-        minecraftVersions
-    ]).pipe(
+export const minecraftJar = minecraftJarPipeline(selectedMinecraftVersion).pipe(
+    shareReplay({ bufferSize: 1, refCount: false })
+);
+
+export function minecraftJarPipeline(selection: BehaviorSubject<string | null>): Observable<MinecraftJar> {
+    let loadedVersion: string | null = null;
+    return combineLatest([selection, minecraftVersions]).pipe(
         map(([version, versions]) => versions.find(v => v.id === version)),
+        distinctUntilChanged(),
         filter((version) => version !== undefined),
-        tap((version) => console.log(`Opening Minecraft jar ${version.id}`)),
-        switchMap(version => queueMinecraftJar(version)),
-        shareReplay({ bufferSize: 1, refCount: false })
+        switchMap(version => {
+            if (version.id === loadedVersion) return EMPTY;
+            return queueMinecraftJar(version).pipe(
+                tap(jar => {
+                    loadedVersion = jar.version;
+                }),
+                catchError(error => {
+                    console.error(`Failed to load Minecraft ${version.id}`, error);
+                    minecraftLoadFailed.next(version.id);
+                    selection.next(loadedVersion);
+                    return EMPTY;
+                })
+            );
+        })
     );
 }
 

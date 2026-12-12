@@ -2,8 +2,8 @@
 import { Tree, Dropdown, message } from 'antd';
 import type { TreeDataNode, TreeProps, MenuProps } from 'antd';
 import { CaretDownFilled } from '@ant-design/icons';
-import { combineLatest, from, map, Observable, of, shareReplay, switchMap, startWith } from 'rxjs';
-import { classesList } from '../logic/JarFile';
+import { catchError, combineLatest, from, map, Observable, of, switchMap, startWith } from 'rxjs';
+import { classesList, jarClasses } from '../logic/JarFile';
 import { useObservable } from '../utils/UseObservable';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Key } from 'antd/es/table/interface';
@@ -13,40 +13,31 @@ import { decompileClass, getDecompilerOptions } from '../logic/Decompiler';
 import { selectedFile, referencesQuery } from '../logic/State';
 import { autoJarIndex, compactPackages, displayLambdas, supportsPermalinking } from '../logic/Settings';
 import { setOptions } from '../workers/decompile/client';
-import { jarIndex, type ClassData } from '../workers/jar-index/client';
 import { ClassDataIcon, JavaIcon, PackageIcon } from './intellij-icons';
 import { DEFAULT_VERSION, vineflowerVersionToPermalinkVersion } from '../logic/vineflower/versions';
 import { classNameFromClassFilePath, dottedClassNameFromClassName, isClassFilePath, toClassName, withoutClassExtension, type ClassFilePath } from '../utils/Names';
 
-const classData: Observable<Map<string, ClassData> | null> = combineLatest([
-    jarIndex,
-    autoJarIndex.observable
-]).pipe(
-    switchMap(([jarIndex, enabled]) => enabled ? from(jarIndex.getClassData()).pipe(
-        map(classes => {
-            const map = new Map<string, ClassData>();
-            for (const data of classes) {
-                map.set(data.className, data);
-            }
-            return map;
-        }),
-        startWith(null)
-    ) : of(null)),
-    shareReplay(1)
+const treeClasses = combineLatest([jarClasses, autoJarIndex.observable]).pipe(
+    switchMap(([{ index, classes }, enabled]) => {
+        const plain = { classes, classData: null };
+        if (!enabled) return of(plain);
+        return from(index.getClassData()).pipe(
+            map(data => ({ classes, classData: new Map(data.map(entry => [entry.className, entry])) })),
+            startWith(plain),
+            catchError(error => {
+                console.error("Failed to load class icons", error);
+                return of(plain);
+            })
+        );
+    })
 );
 
-const fileTree: Observable<TreeDataNode[]> = combineLatest([
-    classesList,
-    classData,
-    compactPackages.observable
-]).pipe(
-    map(([classNames, classData, compact]) => {
+const fileTree: Observable<TreeDataNode[]> = combineLatest([treeClasses, compactPackages.observable]).pipe(
+    map(([{ classes, classData }, compact]) => {
         const dirs = new Map<string, TreeDataNode[]>();
         dirs.set('', []);
 
-        for (const classPath of classNames) {
-            if (classPath.includes('$')) continue;
-
+        for (const classPath of classes) {
             const className = classNameFromClassFilePath(classPath);
             const i = className.lastIndexOf('/');
             const dirPath = className.slice(0, i);
@@ -109,8 +100,7 @@ const fileTree: Observable<TreeDataNode[]> = combineLatest([
         traverse('', { title: '', key: '', children: root });
 
         return root;
-    }),
-    shareReplay(1)
+    })
 );
 
 const selectedFileKeys = selectedFile.pipe(

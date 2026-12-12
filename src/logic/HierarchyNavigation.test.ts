@@ -27,6 +27,15 @@ function names(targets: { className: string }[]): string[] {
 const classes = [classData('Parent'), classData('Other'), classData('Child', ['Parent', 'Other']), classData('Grandchild', ['Child'])];
 
 describe('Hierarchy navigation', () => {
+    it('resolves inherited declarations even for static methods excluded from override navigation', () => {
+        const index = new HierarchyNavigation(classes, [memberData('Parent', '()V', 8), memberData('Child', '(I)V')]);
+        const owner = index.findDeclaration({
+            type: 'method', className: toClassName('Grandchild'), name: 'run', descriptor: '()V',
+            declaration: false, start: 0, length: 3
+        });
+        expect(owner).toBe('Parent');
+    });
+
     it('links all supertypes and subtypes without duplicates through diamonds', () => {
         const index = new HierarchyNavigation([...classes, classData('Diamond', ['Child', 'Parent'])], []);
         expect(names(index.relations(declaration('Diamond')).parents)).toEqual(['Child', 'Other', 'Parent']);

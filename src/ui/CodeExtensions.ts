@@ -6,7 +6,7 @@ import { selectedFile } from "../logic/State";
 import type { DecompileResult } from "../workers/decompile/types";
 import { BehaviorSubject } from "rxjs";
 import { classNameFromClassFilePath, outerClassFilePath, toClassFilePath, type ClassFilePath, type ClassName } from "../utils/Names";
-import { findDeclaration } from "../logic/FindDeclaration.ts";
+import { findDeclaration } from "../logic/Inheritance";
 import { parseMethodDescriptor } from "../utils/JavaDescriptors";
 
 export type TokenJumpTarget = {

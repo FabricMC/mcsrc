@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import { skip } from "rxjs";
 import { isThin } from "../../logic/Browser";
 import {
-    getDiffSummary,
+    diffSummary,
     type DiffSummary,
 } from "../../logic/Diff";
 import { diffView, mobileDrawerOpen, selectedFile } from "../../logic/State";
@@ -112,7 +112,7 @@ const MobileDiffHeader = () => {
 type SidebarCloseAction = "close" | "exit";
 
 const DiffSidebar = ({ closeAction = "exit" }: { closeAction?: SidebarCloseAction; }) => {
-    const summary = useObservable<DiffSummary>(getDiffSummary());
+    const summary = useObservable<DiffSummary>(diffSummary);
 
     return (
         <aside style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>

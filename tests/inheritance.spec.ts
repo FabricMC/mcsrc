@@ -1,9 +1,22 @@
 import { test, expect } from '@playwright/test';
-import { waitForDecompiledContent, setupTest } from './test-utils';
+import { selectMinecraftVersion, waitForDecompiledContent, setupTest } from './test-utils';
 
 test.describe('Inheritance', () => {
     test.beforeEach(async ({ page }) => {
         await setupTest(page);
+    });
+
+    test('refreshes the hierarchy when switching versions', async ({ page }) => {
+        await page.goto('/2/26.1-mock-2/net/minecraft/ChatFormatting');
+        await waitForDecompiledContent(page, 'enum ChatFormatting');
+        await page.getByRole('code').getByText('ChatFormatting').click({ button: 'right' });
+        await page.getByRole('menuitem', { name: 'View Inheritance Hierarchy' }).hover();
+        await page.keyboard.press('Enter');
+        const tree = page.locator('.ant-tabs .ant-tree');
+        await expect(tree).toContainText('ChatFormatting');
+
+        await selectMinecraftVersion(page, '26.1-mock-3');
+        await expect(tree).toContainText('StringRepresentable');
     });
 
     test('Shows inheritance tree and graph views', async ({ page }) => {

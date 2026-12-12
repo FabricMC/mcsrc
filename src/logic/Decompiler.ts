@@ -3,7 +3,7 @@ import type { UnpickConfig } from "../unpick/UnpickDefinitions";
 import { activeJavadocFile } from "../javadoc/Javadoc";
 import {
     BehaviorSubject,
-    combineLatest, distinctUntilChanged, from, map, Observable, of, shareReplay, switchMap, throttleTime
+    combineLatest, distinctUntilChanged, EMPTY, from, map, Observable, shareReplay, switchMap, throttleTime
 } from "rxjs";
 import { minecraftJar, type MinecraftJar } from "./MinecraftApi";
 import { selectedFile, vineflowerVersion } from "./State";
@@ -34,17 +34,16 @@ export function getDecompilerOptions(displayLambdas: boolean): Options {
 export const currentResult = decompileResultPipeline(minecraftJar);
 export function decompileResultPipeline(jar: Observable<MinecraftJar>): Observable<DecompileResult> {
     return combineLatest([
-        selectedFile,
+        selectedFile.pipe(distinctUntilChanged()),
         jar,
-        bytecode.observable,
-        displayLambdas.observable,
+        bytecode.observable.pipe(distinctUntilChanged()),
+        displayLambdas.observable.pipe(distinctUntilChanged()),
         activeJavadocFile,
     ]).pipe(
-        distinctUntilChanged(),
         throttleTime(250, undefined, { leading: true, trailing: true }),
         switchMap(([file, jar, bytecode, displayLambdas, javadoc]) => {
             if (!file) {
-                return of();
+                return EMPTY;
             }
 
             const className = classNameFromClassFilePath(file);
@@ -58,7 +57,7 @@ export function decompileResultPipeline(jar: Observable<MinecraftJar>): Observab
                 switchMap(() => from(decompileClass(className, jar.jar, project?.unpick, project?.runtimeLibraries)))
             );
         }),
-        shareReplay({ bufferSize: 1, refCount: false })
+        shareReplay({ bufferSize: 1, refCount: true })
     );
 }
 

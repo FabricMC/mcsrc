@@ -6,6 +6,16 @@ test.describe('Find All References', () => {
         await setupTest(page);
     });
 
+    test('restores the search text after viewing references', async ({ page }) => {
+        await page.goto('/');
+        const search = page.getByRole('searchbox', { name: 'Search classes' });
+        await search.fill('NavigationChild');
+        await page.getByText('net/minecraft/NavigationChild', { exact: true }).click({ button: 'right' });
+        await page.getByRole('menuitem', { name: 'Find All References' }).click();
+        await page.getByRole('button', { name: 'Back' }).click();
+        await expect(search).toHaveValue('NavigationChild');
+    });
+
     test('uses the file tree class icon and leaves member rows unadorned', async ({ page }) => {
         await page.goto('/');
         await page.getByText('ChatFormatting', { exact: true }).click();

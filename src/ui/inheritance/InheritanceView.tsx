@@ -1,5 +1,5 @@
 import { useObservable } from "../../utils/UseObservable";
-import { selectedInheritanceClassNode } from "../../logic/Inheritance";
+import { ClassNode, inheritanceIndex } from "../../logic/Inheritance";
 import { lazy } from "react";
 import type { InheritanceViewTab } from "../../logic/tabs";
 import { Tabs } from "antd";
@@ -8,8 +8,9 @@ const InheritanceTree = lazy(() => import("./InheritanceTree"));
 const InheritanceGraph = lazy(() => import("./InheritanceGraph"));
 
 export const InheritanceView = ({ tab }: { tab: InheritanceViewTab; }) => {
-    const data = useObservable(selectedInheritanceClassNode);
-    if (data == null) return null;
+    const index = useObservable(inheritanceIndex);
+    if (!index) return null;
+    const data = index.nodes.get(tab.className) ?? new ClassNode(tab.className);
 
     const items = [{
         key: "tree",
@@ -23,9 +24,9 @@ export const InheritanceView = ({ tab }: { tab: InheritanceViewTab; }) => {
 
     return (
         <Tabs
-            defaultActiveKey={tab.innerTabs.active}
-            key={tab.innerTabs.active}
-            onChange={(key) => tab.innerTabs.active = key}
+            defaultActiveKey={tab.activeView}
+            key={`${index.jarName}:${tab.key}`}
+            onChange={(key) => tab.activeView = key}
             items={items}
             centered
             styles={{ root: { height: "100%" }, body: { height: "100%" }, content: { height: "100%" } }}

@@ -1,9 +1,9 @@
-import { BehaviorSubject, catchError, combineLatest, defer, distinctUntilChanged, forkJoin, map, of, shareReplay, startWith, switchMap } from "rxjs";
+import { catchError, defer, filter, firstValueFrom, forkJoin, from, map, of, shareReplay, startWith, switchMap } from "rxjs";
 import { jarIndex, type ClassData } from "../workers/jar-index/client";
 import { HierarchyNavigation } from './HierarchyNavigation';
-import { minecraftJar } from "./MinecraftApi";
 import { autoJarIndex } from "./Settings";
-import { classNameFromClassFilePath, isClassFilePath, type ClassName } from "../utils/Names";
+import type { ClassName } from "../utils/Names";
+import type { Token } from "./Tokens";
 
 export class ClassNode {
     readonly name: ClassName;
@@ -27,39 +27,27 @@ export class ClassNode {
     }
 }
 
-export class InheritanceIndex {
-    private readonly index = new Map<ClassName, ClassNode>();
-
-    addClass(className: ClassName): ClassNode {
-        let node = this.index.get(className);
-        if (!node) {
-            node = new ClassNode(className);
-            this.index.set(className, node);
-        }
-        return node;
+function buildInheritanceIndex(classes: ClassData[]) {
+    const nodes = new Map<ClassName, ClassNode>();
+    for (const data of classes) {
+        const node = new ClassNode(data.className);
+        node.classData = data;
+        nodes.set(data.className, node);
     }
 
-    addParentChildLink(parentName: ClassName, childName: ClassName): void {
-        const parent = this.addClass(parentName);
-        const child = this.addClass(childName);
-
-        // Add parent if not already present
-        if (!child.parents.includes(parent)) {
-            child.parents.push(parent);
-        }
-
-        // Add to children list if not already present
-        if (!parent.children.includes(child)) {
-            parent.children.push(child);
+    for (const data of classes) {
+        const node = nodes.get(data.className)!;
+        for (const name of [data.superName, ...data.interfaces]) {
+            if (!name) continue;
+            const parent = nodes.get(name);
+            if (parent && !node.parents.includes(parent)) {
+                node.parents.push(parent);
+                parent.children.push(node);
+            }
         }
     }
-
-    addChildParentLink(childName: ClassName, parentName: ClassName): void {
-        this.addParentChildLink(parentName, childName);
-    }
+    return nodes;
 }
-
-
 
 export const hierarchyNavigation = jarIndex.pipe(
     switchMap(index => defer(() => forkJoin({
@@ -74,62 +62,32 @@ export const hierarchyNavigation = jarIndex.pipe(
             console.error('Failed to load hierarchy navigation', error);
             return of(null);
         }),
-        startWith(null),
+        // Distinguish a pending index from a failed load for one-shot lookups.
+        startWith(undefined),
     )),
     shareReplay({ bufferSize: 1, refCount: true }),
 );
+
+export async function findDeclaration(token: Token): Promise<ClassName> {
+    if (!("descriptor" in token)) return token.className;
+    const navigation = await firstValueFrom(hierarchyNavigation.pipe(filter(value => value !== undefined)));
+    return navigation?.index.findDeclaration(token) ?? token.className;
+}
 
 export const automaticHierarchyNavigation = autoJarIndex.observable.pipe(
     switchMap(enabled => enabled ? hierarchyNavigation : of(null)),
 );
 
-export const selectedInheritanceClassName = new BehaviorSubject<ClassName | null>(null);
-
-export const inheritanceIndex = combineLatest([jarIndex, minecraftJar]).pipe(
-    distinctUntilChanged(),
-    switchMap(async ([jarIndexInstance, jarInstance]) => {
-        const index = new InheritanceIndex();
-
-        const classDataArray = await jarIndexInstance.getClassData();
-
-        const classNames = new Set(
-            Object.keys(jarInstance.jar.entries)
-                .filter(isClassFilePath)
-                .map(classNameFromClassFilePath)
-        );
-
-        for (const classData of classDataArray) {
-            if (!classNames.has(classData.className)) {
-                continue;
-            }
-
-            const node = index.addClass(classData.className);
-            node.classData = classData;
-
-            if (classData.superName && classData.superName.length > 0 && classNames.has(classData.superName)) {
-                index.addChildParentLink(classData.className, classData.superName);
-            }
-
-            for (const interfaceName of classData.interfaces) {
-                if (classNames.has(interfaceName)) {
-                    index.addChildParentLink(classData.className, interfaceName);
-                }
-            }
-        }
-
-        return index;
-    }),
-    shareReplay({ bufferSize: 1, refCount: true })
-);
-
-export const selectedInheritanceClassNode = selectedInheritanceClassName.pipe(
-    switchMap(className => {
-        if (className === null) {
+export const inheritanceIndex = jarIndex.pipe(
+    switchMap(index => from(index.getClassData()).pipe(
+        map(classes => ({
+            jarName: index.minecraftJar.jar.name,
+            nodes: buildInheritanceIndex(classes)
+        })),
+        catchError(error => {
+            console.error("Failed to load inheritance tree", error);
             return of(null);
-        }
-        return inheritanceIndex.pipe(
-            map(index => index.addClass(className))
-        );
-    }),
-    shareReplay({ bufferSize: 1, refCount: false })
+        })
+    )),
+    shareReplay({ bufferSize: 1, refCount: true })
 );

@@ -1,6 +1,7 @@
-import { Modal, Progress } from "antd";
+import { message, Modal, Progress } from "antd";
+import { useEffect } from "react";
 import { animationFrameScheduler, auditTime } from "rxjs";
-import { minecraftLoadProgress, queuedMinecraftVersions } from "../logic/MinecraftApi";
+import { minecraftLoadFailed, minecraftLoadProgress, queuedMinecraftVersions } from "../logic/MinecraftApi";
 import { useObservable } from "../utils/UseObservable";
 
 const progressTitles = {
@@ -17,6 +18,13 @@ const ProgressModal = () => {
     const progress = useObservable(displayedMinecraftLoadProgress);
     const queuedVersions = useObservable(queuedMinecraftVersions) ?? [];
     const stage = progress?.stage ?? "downloading";
+
+    useEffect(() => {
+        const subscription = minecraftLoadFailed.subscribe(version => {
+            message.error(`Failed to load Minecraft ${version}. Please try again.`);
+        });
+        return () => subscription.unsubscribe();
+    }, []);
 
     return (
         <Modal
