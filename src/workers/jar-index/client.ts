@@ -3,6 +3,7 @@ import {
     BehaviorSubject, debounceTime, defer, distinctUntilChanged, filter, firstValueFrom,
     from, Observable, of, shareReplay, startWith, switchMap
 } from "rxjs";
+import { shareJar } from "../../utils/SharedJar";
 import { isDecompiling } from "../../logic/Decompiler";
 import { minecraftJar, type MinecraftJar } from "../../logic/MinecraftApi";
 import type { ClassDataString, JarIndexer, MemberData, ReferenceKey } from "./types";
@@ -54,26 +55,6 @@ db.version(1).stores({
 // Number of classes to send to each worker in a single batch
 const batchSize = 25;
 const decompilerIdle = isDecompiling.pipe(filter(active => !active));
-
-async function shareJar(blob: Blob): Promise<Blob | SharedArrayBuffer> {
-    if (!globalThis.crossOriginIsolated || typeof SharedArrayBuffer === "undefined") return blob;
-
-    try {
-        const buffer = new SharedArrayBuffer(blob.size);
-        const bytes = new Uint8Array(buffer);
-        let offset = 0;
-        await blob.stream().pipeTo(new WritableStream({
-            write(chunk) {
-                bytes.set(chunk, offset);
-                offset += chunk.length;
-            }
-        }));
-        return buffer;
-    } catch (error) {
-        console.warn("Unable to share JAR memory, using Blob reads", error);
-        return blob;
-    }
-}
 
 export class JarIndex {
     readonly minecraftJar: MinecraftJar;

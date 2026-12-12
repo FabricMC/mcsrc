@@ -1,5 +1,6 @@
 import * as Comlink from "comlink";
-import { openJar } from "../../utils/Jar";
+import { openJarEntries } from "../../utils/Jar";
+import { shareJar } from "../../utils/SharedJar";
 import { classNameFromClassFilePath, isClassFilePath, toClassFilePath } from "../../utils/Names";
 import { writeZip } from "./zip";
 import type { RemapClassJob, RemapWorker, RemapWorkerResult, RemapWorkerStats } from "./worker";
@@ -26,11 +27,13 @@ export async function remapMinecraftJar(
     const workers = Array.from({ length: threads }, () => createWorker());
 
     try {
-        const jar = await openJar(version, jarBlob);
-        const classMapStartTime = performance.now();
-        const obfToDeobf = await workers[0].c.getObfToDeobf(mappingsBlob);
-        const classMapLoadMs = performance.now() - classMapStartTime;
-        const classPaths = Object.keys(jar.entries).filter(isClassFilePath);
+        const [source, entries, obfToDeobf] = await Promise.all([
+            shareJar(jarBlob),
+            openJarEntries(jarBlob),
+            workers[0].c.getObfToDeobf(mappingsBlob),
+        ]);
+        const setupMs = performance.now() - startTime;
+        const classPaths = Object.keys(entries).filter(isClassFilePath);
         const jobs = createRemapJobs(classPaths, obfToDeobf);
 
         if (jobs.length === 0) {
@@ -51,7 +54,7 @@ export async function remapMinecraftJar(
 
         const remapIndexStartTime = performance.now();
         const remapIndexResults = await Promise.all(workers.map(worker =>
-            worker.c.buildRemapIndex(version, jarBlob, classPaths, stateBuffer, batchSize, indexLogger)
+            worker.c.buildRemapIndex(source, classPaths, stateBuffer, batchSize, indexLogger)
         ));
         const remapIndex = mergeRemapIndexes(remapIndexResults);
         clearRemapIndexes(remapIndexResults);
@@ -72,9 +75,11 @@ export async function remapMinecraftJar(
         let workerResults;
 
         try {
-            workerResults = await Promise.all(workers.map(worker =>
-                worker.c.remapClasses(version, jarBlob, mappingsBlob, remapIndex, jobs, stateBuffer, batchSize, remapLogger)
-            ));
+            workerResults = await Promise.all(workers.map((worker, index) => {
+                // The first worker already loaded the mappings in getObfToDeobf.
+                const mappings = index === 0 ? null : mappingsBlob;
+                return worker.c.remapClasses(mappings, remapIndex, jobs, stateBuffer, batchSize, remapLogger);
+            }));
         } finally {
             remapIndex.classData.length = 0;
             remapIndex.memberData.length = 0;
@@ -86,11 +91,11 @@ export async function remapMinecraftJar(
         const blob = writeZip(results);
         const zipMs = performance.now() - zipStartTime;
         const totalMs = performance.now() - startTime;
-        const remapMs = timings.loadMappingsMs + timings.openJarMs + timings.readMs + timings.remapMs + timings.crcMs + timings.compressMs;
+        const remapMs = timings.loadMappingsMs + timings.readMs + timings.remapMs + timings.crcMs + timings.compressMs;
         console.log(`Remapped ${results.length} classes for ${version}: indexing=${formatMs(remapIndexMs)} remapping=${formatMs(remapMs)} total=${formatMs(totalMs)}`);
         console.log(
             `[remap:${version}] workers=${threads} classes=${timings.classes} ` +
-            `classMapLoad=${formatMs(classMapLoadMs)} remapIndex=${formatMs(remapIndexMs)} loadMappings=${formatMs(timings.loadMappingsMs)} openJar=${formatMs(timings.openJarMs)} ` +
+            `setup=${formatMs(setupMs)} remapIndex=${formatMs(remapIndexMs)} loadMappings=${formatMs(timings.loadMappingsMs)} ` +
             `read=${formatMs(timings.readMs)} remap=${formatMs(timings.remapMs)} crc=${formatMs(timings.crcMs)} ` +
             `compress=${formatMs(timings.compressMs)} zip=${formatMs(zipMs)} ` +
             `stored=${timings.storedClasses} deflated=${timings.compressedClasses} ` +
@@ -157,7 +162,6 @@ function mergeStats(stats: RemapWorkerStats[]): RemapWorkerStats {
     return stats.reduce<RemapWorkerStats>((total, stat) => ({
         classes: total.classes + stat.classes,
         loadMappingsMs: total.loadMappingsMs + stat.loadMappingsMs,
-        openJarMs: total.openJarMs + stat.openJarMs,
         readMs: total.readMs + stat.readMs,
         remapMs: total.remapMs + stat.remapMs,
         crcMs: total.crcMs + stat.crcMs,
@@ -169,7 +173,6 @@ function mergeStats(stats: RemapWorkerStats[]): RemapWorkerStats {
     }), {
         classes: 0,
         loadMappingsMs: 0,
-        openJarMs: 0,
         readMs: 0,
         remapMs: 0,
         crcMs: 0,
