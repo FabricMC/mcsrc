@@ -25,7 +25,12 @@ async function createSymbols() {
         getMemberData: async () => [
             {
                 className: owner,
-                methods: ['example/Owner:run:(I)V', 'example/Owner:run:([Ljava/lang/String;)V', 'example/Owner:<init>:()V'],
+                methods: [
+                    'example/Owner:run:(I)V',
+                    'example/Owner:run:([Ljava/lang/String;)V',
+                    'example/Owner:<init>:()V',
+                    'example/Owner:accept:(Lexample/Owner$Nested;ILjava/util/List;)V',
+                ],
                 fields: [], methodAccess: {}, methodBridges: {},
             },
             {
@@ -82,6 +87,31 @@ describe('Javadoc Markdown', () => {
         expect(links.size).toBe(4);
     });
 
+    it('shortens parameter types without changing the linked overload', async () => {
+        const { element, links } = await render(`[#run(java.lang.String\\[\\])]
+
+@see example.Owner#run(java.lang.String...)
+@see #accept(example.Owner.Nested, int, java.util.List)`);
+        const anchors = [...element.querySelectorAll('a')];
+        expect(anchors.map(anchor => anchor.textContent)).toEqual([
+            'run(String[])', 'run(String...)', 'accept(Owner.Nested, int, List)',
+        ]);
+        expect(links.get(anchors[0].hash)).toMatchObject({ descriptor: '([Ljava/lang/String;)V' });
+    });
+
+    it('renders library references without creating unavailable navigation targets', async () => {
+        const { element, links } = await render(`{@return an [java.util.Optional] of [buffers][io.netty.buffer.ByteBuf]}
+@throws java.lang.UnsupportedOperationException on the server
+@see java.util.Map.Entry#getKey()`, 'method');
+
+        expect(element.querySelector('.block')?.textContent?.trim()).toBe('Returns an Optional of buffers.');
+        expect([...element.querySelectorAll('dd code')].map(code => code.textContent)).toEqual([
+            'Optional', 'UnsupportedOperationException', 'Map.Entry.getKey()',
+        ]);
+        expect(element.querySelector('a')).toBeNull();
+        expect(links.size).toBe(0);
+    });
+
     it('preserves ordinary Markdown links, definitions, escaped brackets, and code', async () => {
         const { element, links } = await render('[Remote](https://example.com) [site][Remote]\n\n[Remote]: https://example.org\n\n`[Owner]` \\[Owner] [Unknown] [#run]\n\n```java\n[Owner]\n@param value example\n```\n\n    @see Owner');
         expect([...element.querySelectorAll('a')].map(anchor => anchor.getAttribute('href'))).toEqual(['https://example.com', 'https://example.org']);
@@ -112,9 +142,10 @@ API guidance.
 @version 2.0
 @hidden`);
         expect([...element.querySelectorAll('dt')].map(tag => tag.textContent)).toEqual([
-            'Type Parameters:', 'API Note:', 'Implementation Requirements:', 'Implementation Note:',
+            'API Note:', 'Implementation Requirements:', 'Implementation Note:', 'Type Parameters:',
             'Parameters:', 'Returns:', 'Throws:', 'Since:', 'Version:', 'Author:', 'Hidden:', 'See Also:',
         ]);
+        expect(element.querySelector('.block + dl')).not.toBeNull();
         expect(element.querySelector('dd code')?.textContent).toBe('T');
         expect(element.querySelector('dd strong')?.textContent).toBe('type');
         expect(element.querySelectorAll('dd ul:not(.tag-list) > li')).toHaveLength(2);

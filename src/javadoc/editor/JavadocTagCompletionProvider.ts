@@ -4,7 +4,7 @@ import type { JavadocDeclaration } from './JavadocDeclaration';
 import { getMarkdownContext } from './JavadocReference';
 import { readJavadocBlockTags, type JavadocBlockTag } from './JavadocBlockTags';
 import { escapeSnippet, getCompletionRange, type CompletionRange } from './JavadocCompletionUtils';
-import { classFilterText, completionName, displayName, isSuggestibleClass, sourceName } from './JavadocSymbols';
+import { classFilterText, displayName, isSuggestibleClass, sourceName } from './JavadocSymbols';
 
 interface TagContext {
     kind: 'tag' | 'parameter' | 'exception';
@@ -120,9 +120,6 @@ function createNamedTagSuggestions(tag: 'param' | 'throws', names: string[], con
         return [{ label: '@param', insertText: '@param$0', detail: 'Document a parameter' }];
     }
     return names.map(name => {
-        if (tag === 'throws' && name.startsWith('java.lang.')) {
-            name = name.slice('java.lang.'.length);
-        }
         const label = context.kind === 'tag' ? `@${tag} ${name}` : name;
         const description = context.hasDescription ? '' : ' ${1:description}';
         let detail = 'Document a parameter';
@@ -220,7 +217,7 @@ export class JavadocTagCompletionProvider implements languages.CompletionItemPro
                     label: { label: displayName(className), description: qualifiedName },
                     kind: languages.CompletionItemKind.Class,
                     detail: qualifiedName,
-                    insertText: `${escapeSnippet(completionName(className))}${description}$0`,
+                    insertText: `${escapeSnippet(qualifiedName)}${description}$0`,
                     insertTextRules: languages.CompletionItemInsertTextRule.InsertAsSnippet,
                     filterText: classFilterText(className, context.prefix),
                     range: context.range,

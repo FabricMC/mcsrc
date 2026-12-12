@@ -195,9 +195,9 @@ describe('Javadoc completion', () => {
         expect(suggestions.find(item => item.detail === 'library.Widget.Inner')?.insertText).toBe('library.Widget.Inner$0');
     });
 
-    it('uses implicit names for java.lang classes found in attached libraries', async () => {
+    it('uses qualified names for java.lang classes found in attached libraries', async () => {
         const { suggestions } = await complete('[Run|]', 'example/Owner', ['java/lang/RuntimeException']);
-        expect(suggestions.find(item => item.detail === 'java.lang.RuntimeException')?.insertText).toBe('RuntimeException$0');
+        expect(suggestions.find(item => item.detail === 'java.lang.RuntimeException')?.insertText).toBe('java.lang.RuntimeException$0');
     });
 });
 

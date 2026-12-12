@@ -179,18 +179,18 @@ describe('JAR class completion in exception tags', () => {
         });
     });
 
-    it('uses implicit java.lang names from attached libraries', () => {
+    it('uses qualified java.lang names from attached libraries', () => {
         const classes = new Set([toClassName('java/lang/RuntimeException')]);
         const suggestions = complete('@throws Run|', method, classes);
         const exception = suggestions.find(item => item.detail === 'java.lang.RuntimeException');
-        expect(exception?.insertText).toBe('RuntimeException ${1:description}$0');
+        expect(exception?.insertText).toBe('java.lang.RuntimeException ${1:description}$0');
         expect(exception?.filterText).toBe('RuntimeException');
     });
 
-    it('shortens declared java.lang exceptions in tag and name completion', () => {
+    it('qualifies declared java.lang exceptions in tag and name completion', () => {
         const declaration = { ...method, exceptions: ['java.lang.RuntimeException'] };
-        expect(complete('@throws Run|', declaration)[0].insertText).toBe('RuntimeException ${1:description}$0');
-        expect(complete('@thr|', declaration).find(item => item.label === '@throws RuntimeException')?.insertText)
-            .toBe('@throws RuntimeException ${1:description}$0');
+        expect(complete('@throws Run|', declaration)[0].insertText).toBe('java.lang.RuntimeException ${1:description}$0');
+        expect(complete('@thr|', declaration).find(item => item.label === '@throws java.lang.RuntimeException')?.insertText)
+            .toBe('@throws java.lang.RuntimeException ${1:description}$0');
     });
 });

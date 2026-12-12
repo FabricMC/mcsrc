@@ -7,7 +7,7 @@ import { parseFieldDescriptor, parseMethodDescriptor } from '../../utils/JavaDes
 import { getJavadocForToken } from '../Javadoc';
 import { getJavadocReference, type JavadocReference } from './JavadocReference';
 import { escapeSnippet, getCompletionRange, type CompletionRange } from './JavadocCompletionUtils';
-import { classFilterText, completionName, displayName, isSuggestibleClass, JavadocSymbols, simpleName, sourceName, type InheritedMember } from './JavadocSymbols';
+import { classFilterText, displayName, isSuggestibleClass, JavadocSymbols, shortType, simpleName, sourceName, type InheritedMember } from './JavadocSymbols';
 
 interface ReferenceCompletionItem extends languages.CompletionItem {
     target: Token;
@@ -30,10 +30,6 @@ function createReferenceSnippet(text: string, reference: JavadocReference): stri
 
     const closingBracket = reference.hasClosingBracket || reference.hasMemberSuffix ? '' : ']';
     return `${escaped}$0${closingBracket}`;
-}
-
-function shortType(type: string): string {
-    return type.replace(/(?:[\w$]+\.)+([\w$]+)/g, '$1');
 }
 
 export class JavadocCompletionProvider implements languages.CompletionItemProvider {
@@ -96,7 +92,7 @@ export class JavadocCompletionProvider implements languages.CompletionItemProvid
             label: { label: displayName(className), description: qualifiedName },
             kind: languages.CompletionItemKind.Class,
             detail: qualifiedName,
-            insertText: createReferenceSnippet(completionName(className), context.reference),
+            insertText: createReferenceSnippet(qualifiedName, context.reference),
             insertTextRules: languages.CompletionItemInsertTextRule.InsertAsSnippet,
             filterText: classFilterText(className, context.reference.prefix),
             sortText: `${this.symbols.classRank(className)}:${simpleName(className)}:${className}`,
@@ -111,7 +107,7 @@ export class JavadocCompletionProvider implements languages.CompletionItemProvid
         if (!className) {
             return [];
         }
-        const ownerReference = classReference ? completionName(className) : '';
+        const ownerReference = classReference ? sourceName(className) : '';
         return this.symbols.getMembers(className).map(candidate => this.createMemberSuggestion(candidate, ownerReference, context));
     }
 

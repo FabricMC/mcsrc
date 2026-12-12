@@ -2,7 +2,7 @@ import DOMPurify from 'dompurify';
 import { Lexer, Marked } from 'marked';
 import type { Token } from '../logic/Tokens';
 import { readJavadocBlockTags, type JavadocBlockTag } from './editor/JavadocBlockTags';
-import { displayName, type JavadocSymbols } from './editor/JavadocSymbols';
+import { displayName, shortType, type JavadocSymbols } from './editor/JavadocSymbols';
 
 const tagLabels: Record<string, string> = {
     apiNote: 'API Note:',
@@ -56,33 +56,37 @@ function readLeadingReturn(body: string): { description: string; end: number } |
 export function renderJavadocMarkdown(markdown: string, symbols: JavadocSymbols, { kind = 'class' }: { kind?: Token['type'] } = {}): { html: string; links: Map<string, Token> } {
     const links = new Map<string, Token>();
     const definitions = new Marked().lexer(markdown).links;
-    const referenceHref = (reference: string) => {
-        const target = symbols.resolveReference(reference.replace(/\\([[\]])/g, '$1'));
-        if (!target) return undefined;
+    const resolveReference = (reference: string) => {
+        const target = symbols.resolveReference(reference);
+        const [owner, member] = reference.split('#');
+        if (!target) {
+            // Runtime libraries may be absent from the index and have no source to navigate to.
+            const qualifiedClass = /^(?:[\p{ID_Continue}$]+\.)+\p{Lu}[\p{ID_Continue}$.]*$/u;
+            if (!qualifiedClass.test(owner) || symbols.resolveClass(owner)) return undefined;
+            if (member && !/^[\p{ID_Continue}$]+(?:\([\p{ID_Continue}$.,[\]\s]*\))?$/u.test(member)) return undefined;
+
+            const label = shortType(reference).replace('#', '.');
+            return { label, href: undefined };
+        }
 
         const href = `#javadoc-${links.size}`;
         links.set(href, target);
-        return href;
-    };
-    const referenceLabel = (reference: string) => {
-        const [owner, member] = reference.split('#');
-        const target = symbols.resolveReference(reference);
-        if (!member) {
-            return target?.type === 'class' ? displayName(target.className) : reference;
+        if (target.type === 'class') {
+            return { href, label: displayName(target.className) };
         }
-        if (target?.type === 'method' && target.name === '<init>') {
-            return member;
-        }
-        if (target && target.type !== 'class') {
-            return target.className === symbols.owner ? member : `${displayName(target.className)}.${member}`;
-        }
-
-        const className = owner ? symbols.resolveClass(owner) : symbols.owner;
-        return className ? (className === symbols.owner ? member : `${displayName(className)}.${member}`) : reference;
+        const constructor = target.type === 'method' && target.name === '<init>';
+        const prefix = constructor || target.className === symbols.owner ? '' : displayName(target.className) + '.';
+        return { href, label: prefix + shortType(member) };
     };
     const parser = new Marked({
         async: false,
         renderer: {
+            link(token) {
+                if ('unlinked' in token && token.unlinked) {
+                    return this.parser.parseInline(token.tokens);
+                }
+                return false;
+            },
             heading({ depth, tokens }) {
                 const level = Math.min(6, depth + (kind === 'class' ? 1 : 3));
                 return `<h${level}>${this.parser.parseInline(tokens)}</h${level}>\n`;
@@ -117,21 +121,23 @@ export function renderJavadocMarkdown(markdown: string, symbols: JavadocSymbols,
                 const definition = reference.replace(/\s+/g, ' ').toLowerCase();
                 if (Object.hasOwn(definitions, definition)) return false;
 
-                const href = referenceHref(reference);
-                if (!href) return false;
+                const resolved = resolveReference(reference.replace(/\\([[\]])/g, '$1'));
+                if (!resolved) return false;
 
+                const { href } = resolved;
                 const explicitLabel = match[1].replace(/\\([[\]])/g, '$1');
                 const sameLabel = match[1] === reference;
-                const label = sameLabel ? referenceLabel(explicitLabel) : explicitLabel;
+                const label = sameLabel ? resolved.label : explicitLabel;
                 const tokens = sameLabel ? [{ type: 'codespan', raw: label, text: label }] : this.lexer.inlineTokens(label);
-                return { type: 'link', raw: match[0], href, title: null, text: label, tokens };
+                return { type: 'link', raw: match[0], href: href ?? '', unlinked: !href, title: null, text: label, tokens };
             },
         },
     });
     const referenceLink = (reference: string, label?: string) => {
-        const href = referenceHref(reference);
-        const content = label ? parser.parseInline(label, { async: false }) : `<code>${escapeHtml(referenceLabel(reference))}</code>`;
-        if (!href && label) return `<code>${escapeHtml(reference)}</code> ${content}`;
+        const resolved = resolveReference(reference);
+        const href = resolved?.href;
+        const content = label ? parser.parseInline(label, { async: false }) : `<code>${escapeHtml(resolved?.label ?? reference)}</code>`;
+        if (!resolved && label) return `<code>${escapeHtml(reference)}</code> ${content}`;
 
         return href ? `<a href="${href}">${content}</a>` : content;
     };
@@ -190,10 +196,6 @@ export function renderJavadocMarkdown(markdown: string, symbols: JavadocSymbols,
         return `<dt>${escapeHtml(label)}</dt>${descriptions}`;
     };
     let html = '';
-    if (kind === 'class' && groups.has('typeParam')) {
-        html += `<dl class="notes javadoc-tags">${renderGroup('typeParam')}</dl>`;
-        groups.delete('typeParam');
-    }
     const deprecated = groups.get('deprecated');
     if (deprecated) {
         html += `<div class="deprecation-block"><span class="deprecated-label">Deprecated.</span><div class="deprecation-comment">${deprecated.map(tag => renderTag(tag)).join('')}</div></div>`;
