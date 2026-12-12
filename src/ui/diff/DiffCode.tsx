@@ -17,7 +17,7 @@ import {
     type DiffDirection
 } from './DiffNavigation';
 import { classNameFromClassFilePath } from '../../utils/Names';
-import { createCopyPermalinkAction } from './DiffCodeContextActions.ts';
+import { createCopyPermalinkAction } from '../CodeContextActions';
 
 const IS_ANDROID_CHROME = /Android/.test(navigator.userAgent) && /Chrome/.test(navigator.userAgent);
 

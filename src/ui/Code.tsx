@@ -14,23 +14,8 @@ import { getTokenLocation } from '../logic/Tokens';
 import { getNextJumpToken, nextReferenceNavigation } from '../logic/FindAllReferences';
 import { setupJavaBytecodeLanguage } from '../utils/JavaBytecode';
 import { activeJavadocFile } from '../javadoc/Javadoc';
-import { selectedInheritanceClassName } from '../logic/Inheritance';
 import { createHoverProvider } from './CodeHoverProvider';
-import { findTokenAtPosition } from './CodeUtils';
-import {
-    IS_DEFINITION_CONTEXT_KEY_NAME,
-    createCopyAwAction,
-    createCopyAtAction,
-    createCopyMixinAction,
-    createCopyQualifiedNameAction,
-    createFindAllReferencesAction,
-    createViewInheritanceAction,
-    createCopyPermalinkAction,
-    createCopySymbolPermalinkAction,
-    createCopyUnpickTargetAction,
-    createCopyUnpickScopeAction,
-    installSymbolContextKeys
-} from './CodeContextActions';
+import { installCodeActions } from './CodeContextActions';
 import {
     clearTokenJump,
     createDefinitionProvider,
@@ -40,7 +25,7 @@ import {
     pendingTokenJump
 } from './CodeExtensions';
 import { bytecode } from '../logic/Settings';
-import { selectedFile, diffView, openTabs, selectedLines, initialSymbol, tabHistory, referencesQuery, mobileDrawerOpen } from '../logic/State';
+import { selectedFile, diffView, openTabs, selectedLines, initialSymbol, tabHistory } from '../logic/State';
 import { toClassFilePath, toClassName } from '../utils/Names';
 
 const JavadocCode = lazy(() => import('../javadoc/JavadocCode'));
@@ -108,8 +93,6 @@ const Code = () => {
     useEffect(() => {
         if (!monaco) return;
         if (!editorRef.current) return;
-        const editor = editorRef.current;
-
         const definitionProvider = monaco.languages.registerDefinitionProvider(
             "java",
             createDefinitionProvider(decompileResultRef, classListRef)
@@ -129,72 +112,21 @@ const Code = () => {
             createFoldingRangeProvider(monaco)
         );
 
-        const copyLink = monaco.editor.addEditorAction(createCopyPermalinkAction(messageApi));
-        const copyMethodLink = monaco.editor.addEditorAction(createCopySymbolPermalinkAction(decompileResultRef, classListRef, messageApi, 'method'));
-        const copyFieldLink = monaco.editor.addEditorAction(createCopySymbolPermalinkAction(decompileResultRef, classListRef, messageApi, 'field'));
-
-        const copyAw = monaco.editor.addEditorAction(
-            createCopyAwAction(decompileResultRef, classListRef, messageApi)
-        );
-
-        const copyAt = monaco.editor.addEditorAction(
-            createCopyAtAction(decompileResultRef, classListRef, messageApi)
-        );
-
-        const copyMixin = monaco.editor.addEditorAction(
-            createCopyMixinAction(decompileResultRef, classListRef, messageApi)
-        );
-
-        const copyQualifiedName = monaco.editor.addEditorAction(
-            createCopyQualifiedNameAction(decompileResultRef, classListRef, messageApi)
-        );
-        
-        const copyUnpickTarget = monaco.editor.addEditorAction(
-            createCopyUnpickTargetAction(decompileResultRef, classListRef, messageApi)
-        );
-        
-        const copyUnpickScope = monaco.editor.addEditorAction(
-            createCopyUnpickScopeAction(decompileResultRef, classListRef, messageApi)
-        );
-
-        const viewAllReferences = monaco.editor.addEditorAction(
-            createFindAllReferencesAction(decompileResultRef, classListRef, messageApi, (value) => {
-                mobileDrawerOpen.next(true);
-                referencesQuery.next(value);
-            })
-        );
-
-        const viewInheritance = monaco.editor.addEditorAction(
-            createViewInheritanceAction(decompileResultRef, classListRef, messageApi, (value) => selectedInheritanceClassName.next(value))
-        );
-
         const bytecode = setupJavaBytecodeLanguage(monaco);
 
         return () => {
-            // Dispose in the oppsite order
             bytecode.dispose();
-            viewInheritance.dispose();
-            viewAllReferences.dispose();
-            copyUnpickScope.dispose();
-            copyUnpickTarget.dispose();
-            copyQualifiedName.dispose();
-            copyMixin.dispose();
-            copyAt.dispose();
-            copyAw.dispose();
-            copyFieldLink.dispose();
-            copyMethodLink.dispose();
-            copyLink.dispose();
             foldingRange.dispose();
             editorOpener.dispose();
             hoverProvider.dispose();
             definitionProvider.dispose();
         };
-    }, [monaco, decompileResult, classList, resetViewTrigger, messageApi]);
+    }, [monaco, decompileResult, classList, resetViewTrigger]);
 
     useEffect(() => {
         if (!codeEditor) return;
-        return installSymbolContextKeys(codeEditor, decompileResultRef, classListRef);
-    }, [codeEditor, decompileResult, classList]);
+        return installCodeActions(codeEditor, decompileResult, classList, messageApi);
+    }, [codeEditor, decompileResult, classList, messageApi]);
 
     // Scroll to top when source changes, or to specific line if specified
     useEffect(() => {
@@ -463,15 +395,6 @@ const Code = () => {
                 onMount={(codeEditor) => {
                     editorRef.current = codeEditor;
                     setCodeEditor(codeEditor);
-
-                    // Update context key when cursor position changes
-                    // We use this to know when to show the options to copy AW/Mixin strings
-                    const isDefinitionContextKey = codeEditor.createContextKey<boolean>(IS_DEFINITION_CONTEXT_KEY_NAME, false);
-                    codeEditor.onDidChangeCursorPosition((e) => {
-                        const token = findTokenAtPosition(codeEditor, decompileResultRef.current, classListRef.current);
-                        const validToken = token != null && (token.type == "class" || token.type == "method" || token.type == "field");
-                        isDefinitionContextKey.set(validToken);
-                    });
                 }} />
         </Spin>
     );

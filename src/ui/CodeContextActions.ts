@@ -1,52 +1,96 @@
 import type { editor } from "monaco-editor";
-import { findTokenAtPosition } from './CodeUtils';
+import { findTokenAtPosition } from "./CodeUtils";
 import type { DecompileResult } from "../workers/decompile/types";
-import { openInheritanceViewTab } from "../logic/tabs";
-import { dottedClassNameFromClassName, dollarToDottedClassName, type ClassFilePath, type ClassName } from "../utils/Names";
-import type { ReferenceKey } from "../workers/jar-index/types";
+import type { ClassFilePath } from "../utils/Names";
+import { copyActions, findReferences, viewInheritance, type JavaSymbol } from "../logic/SymbolActions";
 import { supportsPermalinking } from "../logic/Settings";
 import { firstValueFrom } from "rxjs";
-import { selectedMinecraftVersion } from "../logic/State";
+import { mobileDrawerOpen, selectedMinecraftVersion } from "../logic/State";
 import { symbolPermalink } from "../logic/Permalink";
 import { parseMethodDescriptor } from "../utils/JavaDescriptors";
 
-export const IS_DEFINITION_CONTEXT_KEY_NAME = "is_definition";
-const IS_METHOD_CONTEXT_KEY_NAME = "is_method_symbol";
-const IS_FIELD_CONTEXT_KEY_NAME = "is_field_symbol";
+type MessageApi = { error: (msg: string) => void; success: (msg: string) => void };
+const symbolType = "mcsrcSymbolType";
 
-export function installSymbolContextKeys(
+export function installCodeActions(
     codeEditor: editor.IStandaloneCodeEditor,
-    decompileResultRef: { current: DecompileResult | undefined; },
-    classListRef: { current: ClassFilePath[] | undefined; }
-): () => void {
-    const methodContext = codeEditor.createContextKey<boolean>(IS_METHOD_CONTEXT_KEY_NAME, false);
-    const fieldContext = codeEditor.createContextKey<boolean>(IS_FIELD_CONTEXT_KEY_NAME, false);
-    const update = () => {
-        const token = findTokenAtPosition(codeEditor, decompileResultRef.current, classListRef.current);
-        methodContext.set(token?.type === 'method');
-        fieldContext.set(token?.type === 'field');
-    };
-    update();
-    const cursor = codeEditor.onDidChangeCursorPosition(update);
+    result: DecompileResult | undefined,
+    classes: ClassFilePath[] | undefined,
+    messageApi: MessageApi
+) {
+    const context = codeEditor.createContextKey<string>(symbolType, "");
+    const getToken = () => findTokenAtPosition(codeEditor, result, classes);
+
+    function getSymbol(): JavaSymbol | undefined {
+        const token = getToken();
+        if (token?.type === "class") return { type: "class", className: token.className };
+        if (token?.type === "method" || token?.type === "field") return token;
+    }
+
+    function updateContext() {
+        context.set(getSymbol()?.type ?? "");
+    }
+
+    updateContext();
+    const cursor = codeEditor.onDidChangeCursorPosition(updateContext);
+    const actions: editor.IActionDescriptor[] = [
+        createCopyPermalinkAction(messageApi),
+        createCopySymbolPermalinkAction(getSymbol, messageApi, "method"),
+        createCopySymbolPermalinkAction(getSymbol, messageApi, "field"),
+        ...copyActions.map(action => ({
+            id: action.id,
+            label: `Copy ${action.label}`,
+            contextMenuGroupId: "9_cutcopypaste",
+            precondition: action.types?.map(type => `${symbolType} == ${type}`).join(" || ") ?? symbolType,
+            async run() {
+                const symbol = getSymbol();
+                if (!symbol) return;
+                await navigator.clipboard.writeText(action.format(symbol));
+                messageApi.success(`Copied ${action.label} to clipboard.`);
+            }
+        })),
+        {
+            ...findReferences,
+            contextMenuGroupId: "navigation",
+            contextMenuOrder: 1,
+            precondition: symbolType,
+            run() {
+                const symbol = getSymbol();
+                if (!symbol) return;
+                mobileDrawerOpen.next(true);
+                findReferences.run(symbol);
+            }
+        },
+        {
+            ...viewInheritance,
+            contextMenuGroupId: "navigation",
+            contextMenuOrder: 2,
+            run() {
+                const token = getToken();
+                const className = token?.type === "class" && token.declaration
+                    ? token.className
+                    : result?.className;
+                if (className) viewInheritance.run(className);
+            }
+        }
+    ];
+
+    const registrations = actions.map(action => codeEditor.addAction(action));
     return () => {
         cursor.dispose();
-        methodContext.reset();
-        fieldContext.reset();
+        context.reset();
+        for (const registration of registrations) {
+            registration.dispose();
+        }
     };
 }
 
-async function setClipboard(text: string): Promise<void> {
-    await navigator.clipboard.writeText(text);
-}
-
-export function createCopyPermalinkAction(
-    messageApi: { error: (msg: string) => void; success: (msg: string) => void; }
-) {
+export function createCopyPermalinkAction(messageApi: MessageApi, side: "left" | "right" = "left"): editor.IActionDescriptor {
     return {
         id: 'copy_permalink',
         label: 'Copy Permalink',
         contextMenuGroupId: '9_cutcopypaste',
-        run: async function (editor: editor.ICodeEditor, ...args: any[]): Promise<void> {
+        async run(editor) {
             const position = editor.getPosition();
             if (!position) {
                 messageApi.error("Failed to get cursor position.");
@@ -60,32 +104,32 @@ export function createCopyPermalinkAction(
 
             const urlWithoutHash = window.location.origin + window.location.pathname + window.location.search;
 
-            await setClipboard(urlWithoutHash + "#L" + position.lineNumber);
+            const prefix = side === "right" ? "#R" : "#L";
+            await navigator.clipboard.writeText(urlWithoutHash + prefix + position.lineNumber);
 
             messageApi.success("Copied Permalink to clipboard.");
         }
     };
 }
 
-export function createCopySymbolPermalinkAction(
-    decompileResultRef: { current: DecompileResult | undefined; },
-    classListRef: { current: ClassFilePath[] | undefined; },
-    messageApi: { error: (msg: string) => void; success: (msg: string) => void; },
+function createCopySymbolPermalinkAction(
+    getSymbol: () => JavaSymbol | undefined,
+    messageApi: MessageApi,
     type: 'method' | 'field'
-) {
+): editor.IActionDescriptor {
     const memberName = type === 'method' ? 'Method' : 'Field';
     return {
         id: `copy_${type}_permalink`,
         label: `Copy Link to ${memberName}`,
         contextMenuGroupId: '9_cutcopypaste',
-        precondition: type === 'method' ? IS_METHOD_CONTEXT_KEY_NAME : IS_FIELD_CONTEXT_KEY_NAME,
-        run: async function (editor: editor.ICodeEditor): Promise<void> {
+        precondition: `${symbolType} == ${type}`,
+        async run() {
             if (!await firstValueFrom(supportsPermalinking)) {
                 messageApi.error("Permalinks are not supported in this environment.");
                 return;
             }
 
-            const token = findTokenAtPosition(editor, decompileResultRef.current, classListRef.current);
+            const token = getSymbol();
             if (!token || token.type !== type) {
                 messageApi.error(`Place the cursor on a ${type}.`);
                 return;
@@ -101,296 +145,8 @@ export function createCopySymbolPermalinkAction(
                 ? { type: 'method' as const, name: token.name, parameterTypes: parseMethodDescriptor(token.descriptor).parameterTypes }
                 : { type: 'field' as const, name: token.name };
             const link = window.location.origin + symbolPermalink(version, token.className, symbol);
-            await setClipboard(link);
+            await navigator.clipboard.writeText(link);
             messageApi.success(`Copied Link to ${memberName} to clipboard.`);
-        }
-    };
-}
-
-export function createCopyAwAction(
-    decompileResultRef: { current: DecompileResult | undefined; },
-    classListRef: { current: ClassFilePath[] | undefined; },
-    messageApi: { error: (msg: string) => void; success: (msg: string) => void; }
-) {
-    return {
-        id: 'copy_aw',
-        label: 'Copy Class Tweaker / Access Widener',
-        contextMenuGroupId: '9_cutcopypaste',
-        precondition: IS_DEFINITION_CONTEXT_KEY_NAME,
-        run: async function (editor: editor.ICodeEditor, ...args: any[]): Promise<void> {
-            const token = findTokenAtPosition(editor, decompileResultRef.current, classListRef.current);
-            if (!token) {
-                messageApi.error("Failed to find token for Class Tweaker entry.");
-                return;
-            }
-
-            switch (token.type) {
-                case "class":
-                    await setClipboard(`accessible class ${token.className}`);
-                    break;
-                case "field":
-                    await setClipboard(`accessible field ${token.className} ${token.name} ${token.descriptor}`);
-                    break;
-                case "method":
-                    await setClipboard(`accessible method ${token.className} ${token.name} ${token.descriptor}`);
-                    break;
-                default:
-                    messageApi.error("Token is not a class, field, or method.");
-                    return;
-            }
-
-            messageApi.success("Copied Class Tweaker entry to clipboard.");
-        }
-    };
-}
-
-export function createCopyAtAction(
-    decompileResultRef: { current: DecompileResult | undefined; },
-    classListRef: { current: ClassFilePath[] | undefined; },
-    messageApi: { error: (msg: string) => void; success: (msg: string) => void; }
-) {
-    return {
-        id: 'copy_at',
-        label: 'Copy Access Transformer',
-        contextMenuGroupId: '9_cutcopypaste',
-        precondition: IS_DEFINITION_CONTEXT_KEY_NAME,
-        run: async function (editor: editor.ICodeEditor, ...args: any[]): Promise<void> {
-            const token = findTokenAtPosition(editor, decompileResultRef.current, classListRef.current);
-            if (!token) {
-                messageApi.error("Failed to find token for Access Transformer entry.");
-                return;
-            }
-
-            switch (token.type) {
-                case "class":
-                    await setClipboard(`public ${dottedClassNameFromClassName(token.className)}`);
-                    break;
-                case "field":
-                    await setClipboard(`public ${dottedClassNameFromClassName(token.className)} ${token.name}`);
-                    break;
-                case "method":
-                    await setClipboard(`public ${dottedClassNameFromClassName(token.className)} ${token.name}${token.descriptor}`);
-                    break;
-                default:
-                    messageApi.error("Token is not a class, field, or method.");
-                    return;
-            }
-
-            messageApi.success("Copied Access Transformer entry to clipboard.");
-        }
-    };
-}
-
-export function createCopyMixinAction(
-    decompileResultRef: { current: DecompileResult | undefined; },
-    classListRef: { current: ClassFilePath[] | undefined; },
-    messageApi: { error: (msg: string) => void; success: (msg: string) => void; }
-) {
-    return {
-        id: 'copy_mixin',
-        label: 'Copy Mixin Target',
-        contextMenuGroupId: '9_cutcopypaste',
-        precondition: IS_DEFINITION_CONTEXT_KEY_NAME,
-        run: async function (editor: editor.ICodeEditor, ...args: any[]): Promise<void> {
-            const token = findTokenAtPosition(editor, decompileResultRef.current, classListRef.current);
-            if (!token) {
-                messageApi.error("Failed to find token for Mixin target.");
-                return;
-            }
-
-            switch (token.type) {
-                case "class":
-                    await setClipboard(`${token.className}`);
-                    break;
-                case "field":
-                    await setClipboard(`L${token.className};${token.name}:${token.descriptor}`);
-                    break;
-                case "method":
-                    await setClipboard(`L${token.className};${token.name}${token.descriptor}`);
-                    break;
-                default:
-                    messageApi.error("Token is not a class, field, or method.");
-                    return;
-            }
-
-            messageApi.success("Copied Mixin target to clipboard.");
-        }
-    };
-}
-
-export function createCopyQualifiedNameAction(
-    decompileResultRef: { current: DecompileResult | undefined; },
-    classListRef: { current: ClassFilePath[] | undefined; },
-    messageApi: { error: (msg: string) => void; success: (msg: string) => void; }
-) {
-    return {
-        id: 'copy_qualified_name',
-        label: 'Copy Qualified Name',
-        contextMenuGroupId: '9_cutcopypaste',
-        precondition: IS_DEFINITION_CONTEXT_KEY_NAME,
-        run: async function (editor: editor.ICodeEditor, ...args: any[]): Promise<void> {
-            const token = findTokenAtPosition(editor, decompileResultRef.current, classListRef.current);
-            if (!token) {
-                messageApi.error("Failed to find token for Qualified Name.");
-                return;
-            }
-
-            switch (token.type) {
-                case "class":
-                    await setClipboard(`${dollarToDottedClassName(dottedClassNameFromClassName(token.className))}`);
-                    break;
-                case "field":
-                    await setClipboard(`${dollarToDottedClassName(dottedClassNameFromClassName(token.className))}.${token.name}`);
-                    break;
-                case "method":
-                    await setClipboard(`${dollarToDottedClassName(dottedClassNameFromClassName(token.className))}.${token.name}`);
-                    break;
-                default:
-                    messageApi.error("Token is not a class, field, or method.");
-                    return;
-            }
-
-            messageApi.success("Copied Qualified Name to clipboard.");
-        }
-    };
-}
-
-export function createCopyUnpickTargetAction(
-    decompileResultRef: { current: DecompileResult | undefined; },
-    classListRef: { current: ClassFilePath[] | undefined; },
-    messageApi: { error: (msg: string) => void; success: (msg: string) => void; }
-) {
-    return {
-        id: 'copy_unpick_target',
-        label: 'Copy Unpick Target',
-        contextMenuGroupId: '9_cutcopypaste',
-        precondition: IS_DEFINITION_CONTEXT_KEY_NAME,
-        run: async function (editor: editor.ICodeEditor, ...args: any[]): Promise<void> {
-            const token = findTokenAtPosition(editor, decompileResultRef.current, classListRef.current);
-            if (!token) {
-                messageApi.error("Failed to find token for Unpick target.");
-                return;
-            }
-
-            switch (token.type) {
-                case "class":
-                    await setClipboard(`target_annotation ${dottedClassNameFromClassName(token.className)}`);
-                    break;
-                case "field":
-                    await setClipboard(`target_field ${dottedClassNameFromClassName(token.className)} ${token.name} ${token.descriptor}`);
-                    break;
-                case "method":
-                    await setClipboard(`target_method ${dottedClassNameFromClassName(token.className)} ${token.name} ${token.descriptor}`);
-                    break;
-                default:
-                    messageApi.error("Token is not a class, field, or method.");
-                    return;
-            }
-
-            messageApi.success("Copied Unpick target to clipboard.");
-        }
-    };
-}
-
-export function createCopyUnpickScopeAction(
-    decompileResultRef: { current: DecompileResult | undefined; },
-    classListRef: { current: ClassFilePath[] | undefined; },
-    messageApi: { error: (msg: string) => void; success: (msg: string) => void; }
-) {
-    return {
-        id: 'copy_unpick_scope',
-        label: 'Copy Unpick Scope',
-        contextMenuGroupId: '9_cutcopypaste',
-        precondition: IS_DEFINITION_CONTEXT_KEY_NAME,
-        run: async function (editor: editor.ICodeEditor, ...args: any[]): Promise<void> {
-            const token = findTokenAtPosition(editor, decompileResultRef.current, classListRef.current);
-            if (!token) {
-                messageApi.error("Failed to find token for Unpick scope.");
-                return;
-            }
-
-            switch (token.type) {
-                case "class":
-                    await setClipboard(`@scope class ${dottedClassNameFromClassName(token.className)}`);
-                    break;
-                case "method":
-                    await setClipboard(`@scope method ${dottedClassNameFromClassName(token.className)} ${token.name} ${token.descriptor}`);
-                    break;
-                default:
-                    messageApi.error("Token is not a class or method.");
-                    return;
-            }
-
-            messageApi.success("Copied Unpick scope to clipboard.");
-        }
-    };
-}
-
-export function createFindAllReferencesAction(
-    decompileResultRef: { current: DecompileResult | undefined; },
-    classListRef: { current: ClassFilePath[] | undefined; },
-    messageApi: { error: (msg: string) => void; },
-    referenceQueryNext: (value: ReferenceKey) => void
-) {
-    return {
-        id: 'find_all_references',
-        label: 'Find All References',
-        contextMenuGroupId: 'navigation',
-        contextMenuOrder: 1,
-        precondition: IS_DEFINITION_CONTEXT_KEY_NAME,
-        run: async function (editor: editor.ICodeEditor, ...args: any[]): Promise<void> {
-            const token = findTokenAtPosition(editor, decompileResultRef.current, classListRef.current);
-            if (!token) {
-                messageApi.error("Failed to find token for references.");
-                return;
-            }
-
-            switch (token.type) {
-                case "class":
-                    referenceQueryNext(token.className);
-                    break;
-                case "field":
-                    referenceQueryNext(`${token.className}:${token.name}:${token.descriptor}`);
-                    break;
-                case "method":
-                    referenceQueryNext(`${token.className}:${token.name}:${token.descriptor}`);
-                    break;
-                default:
-                    messageApi.error("Token is not a class, field, or method.");
-                    return;
-            }
-        }
-    };
-}
-
-export function createViewInheritanceAction(
-    decompileResultRef: { current: DecompileResult | undefined; },
-    classListRef: { current: ClassFilePath[] | undefined; },
-    messageApi: { error: (msg: string) => void; },
-    selectedInheritanceClassNameNext: (value: ClassName) => void
-) {
-    return {
-        id: 'view_inheritance',
-        label: 'View Inheritance Hierarchy',
-        contextMenuGroupId: 'navigation',
-        contextMenuOrder: 2,
-        run: async function (editor: editor.ICodeEditor, ...args: any[]): Promise<void> {
-            if (!decompileResultRef.current) {
-                messageApi.error("No decompile result available for inheritance view.");
-                return;
-            }
-
-            let className: ClassName;
-
-            const token = findTokenAtPosition(editor, decompileResultRef.current, classListRef.current);
-            if (token && token.declaration && token.type === 'class') {
-                className = token.className;
-            } else {
-                className = decompileResultRef.current.className;
-            }
-
-            console.log(`Viewing inheritance for ${className}`);
-            openInheritanceViewTab(`hierarchy::${className}`);
         }
     };
 }

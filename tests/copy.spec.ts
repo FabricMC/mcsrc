@@ -19,6 +19,11 @@ test.describe('Copy Actions in Code Context Actions', () => {
             copyText: 'net/minecraft/ChatFormatting',
         },
         {
+            name: 'Copy Unpick Target',
+            successMessage: 'Copied Unpick Target',
+            copyText: 'target_annotation net.minecraft.ChatFormatting',
+        },
+        {
             name: 'Copy Permalink',
             successMessage: 'Copied Permalink',
             copyText: '$(server_origin)/1/26.1-mock-2/net/minecraft/ChatFormatting#L3',
@@ -53,6 +58,16 @@ test.describe('Copy Actions in Code Context Actions', () => {
             expect(clipboardText).toEqual(copyText.replace('$(server_origin)', (new URL(page.url())).origin));
         });
     }
+
+    test('Copy Unpick Target from class search results', async ({ page }) => {
+        await page.goto('/');
+        await page.getByRole('searchbox', { name: 'Search classes' }).fill('ChatFormatting');
+        await page.getByText('net/minecraft/ChatFormatting', { exact: true }).click({ button: 'right' });
+        await page.getByRole('menuitem', { name: 'Copy Unpick Target' }).click();
+
+        const clipboardText = await page.evaluate(() => (window as any).__clipboardText);
+        expect(clipboardText).toBe('target_annotation net.minecraft.ChatFormatting');
+    });
 
     test('Copy Permalink (diff mode)', async ({ page }) => {
         await page.goto('/1/diff/26.1-mock-1/26.1-mock-2/net/minecraft/client/renderer/LevelRenderer');
