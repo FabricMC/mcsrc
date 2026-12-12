@@ -76,9 +76,9 @@ export class JarIndexer {
         }
     };
 
-    getReference = async (key: ReferenceKey): Promise<[ReferenceString]> => {
+    getReferences = async (keys: ReferenceKey[]): Promise<ReferenceString[][]> => {
         const indexer = await this.getIndexer();
-        return indexer.getReference(key);
+        return keys.map(key => indexer.getReference(key));
     };
 
     getReferenceSize = async (): Promise<number> => {
@@ -125,7 +125,7 @@ interface Indexer {
     loadUnpickDefinitions(definitions: string[], source: (name: string) => Promise<ArrayBuffer | null>): Promise<void>;
     applyUnpick(data: ArrayBuffer): Promise<Int8Array>;
     index(data: ArrayBufferLike): void;
-    getReference(key: ReferenceKey): [ReferenceString];
+    getReference(key: ReferenceKey): ReferenceString[];
     getReferenceSize(): number;
     getBytecode(classData: ArrayBufferLike[]): string;
     getClassData(): ClassDataString[];

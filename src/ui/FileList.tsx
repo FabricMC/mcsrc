@@ -3,7 +3,7 @@ import { Tree, Dropdown, message } from 'antd';
 import type { TreeDataNode, TreeProps, MenuProps } from 'antd';
 import { CaretDownFilled } from '@ant-design/icons';
 import { catchError, combineLatest, from, map, Observable, of, switchMap, startWith } from 'rxjs';
-import { classesList, jarClasses } from '../logic/JarFile';
+import { classPaths, jarClasses } from '../logic/JarFile';
 import { useObservable } from '../utils/UseObservable';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Key } from 'antd/es/table/interface';
@@ -12,7 +12,6 @@ import { minecraftJar, type MinecraftJar } from '../logic/MinecraftApi';
 import { decompileClass, getDecompilerOptions } from '../logic/Decompiler';
 import { selectedFile, referencesQuery } from '../logic/State';
 import { autoJarIndex, compactPackages, displayLambdas, supportsPermalinking } from '../logic/Settings';
-import { setOptions } from '../workers/decompile/client';
 import { ClassDataIcon, JavaIcon, PackageIcon } from './intellij-icons';
 import { DEFAULT_VERSION, vineflowerVersionToPermalinkVersion } from '../logic/vineflower/versions';
 import { classNameFromClassFilePath, dottedClassNameFromClassName, isClassFilePath, toClassName, withoutClassExtension, type ClassFilePath } from '../utils/Names';
@@ -119,8 +118,9 @@ function getPathKeys(filePath: string): Key[] {
 const handleCopyContent = async (path: ClassFilePath, jar: MinecraftJar) => {
     try {
         message.loading({ content: 'Decompiling...', key: 'copy-content' });
-        await setOptions(getDecompilerOptions(displayLambdas.value));
-        const result = await decompileClass(classNameFromClassFilePath(path), jar.jar);
+        const result = await decompileClass(classNameFromClassFilePath(path), jar.jar, {
+            options: getDecompilerOptions(displayLambdas.value)
+        });
         await navigator.clipboard.writeText(result.source);
         message.success({ content: 'Content copied to clipboard', key: 'copy-content' });
     } catch (e) {
@@ -239,11 +239,11 @@ const FileList = () => {
     const jar = useObservable(minecraftJar);
     const permalinkingSupported = useObservable(supportsPermalinking);
     const selectedKeys = useObservable(selectedFileKeys);
-    const classes = useObservable(classesList);
+    const classes = useObservable(classPaths);
     const onSelect: TreeProps['onSelect'] = useCallback((selectedKeys: Key[]) => {
         if (selectedKeys.length === 0) return;
         const key = selectedKeys[0];
-        if (typeof key !== "string" || !isClassFilePath(key) || !classes.includes(key)) return;
+        if (typeof key !== "string" || !isClassFilePath(key) || !classes.has(key)) return;
         openCodeTab(key);
     }, [classes]);
 

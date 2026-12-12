@@ -1,5 +1,3 @@
-import type { RuntimeLibrariesConfig } from "../javadoc/RuntimeLibraries";
-import type { UnpickConfig } from "../unpick/UnpickDefinitions";
 import { activeJavadocFile } from "../javadoc/Javadoc";
 import {
     BehaviorSubject,
@@ -9,7 +7,7 @@ import { minecraftJar, type MinecraftJar } from "./MinecraftApi";
 import { selectedFile, vineflowerVersion } from "./State";
 import { bytecode, displayLambdas } from "./Settings";
 import type { Options } from "./vineflower/vineflower";
-import type { DecompileResult } from "../workers/decompile/types";
+import type { DecompileConfig, DecompileResult } from "../workers/decompile/types";
 import * as worker from "../workers/decompile/client";
 import type { Jar } from "../utils/Jar";
 import { classNameFromClassFilePath, type ClassName } from "../utils/Names";
@@ -51,11 +49,12 @@ export function decompileResultPipeline(jar: Observable<MinecraftJar>): Observab
                 return from(getClassBytecode(className, jar.jar));
             }
 
-            const options = getDecompilerOptions(displayLambdas);
             const project = javadoc?.kind === "directory" ? javadoc : undefined;
-            return from(worker.setOptions(options)).pipe(
-                switchMap(() => from(decompileClass(className, jar.jar, project?.unpick, project?.runtimeLibraries)))
-            );
+            return from(decompileClass(className, jar.jar, {
+                options: getDecompilerOptions(displayLambdas),
+                unpick: project?.unpick,
+                runtimeLibraries: project?.runtimeLibraries
+            }));
         }),
         shareReplay({ bufferSize: 1, refCount: true })
     );
@@ -70,10 +69,10 @@ export async function getClassBytecode(className: ClassName, jar: Jar) {
     }
 }
 
-export async function decompileClass(className: ClassName, jar: Jar, unpick?: UnpickConfig, runtimeLibraries?: RuntimeLibrariesConfig) {
+export async function decompileClass(className: ClassName, jar: Jar, config: DecompileConfig) {
     try {
         decompilerCounter.next(decompilerCounter.value + 1);
-        return await worker.decompileClass(className, jar, vineflowerVersion.value, unpick, runtimeLibraries);
+        return await worker.decompileClass(className, jar, vineflowerVersion.value, config);
     } finally {
         decompilerCounter.next(decompilerCounter.value - 1);
     }

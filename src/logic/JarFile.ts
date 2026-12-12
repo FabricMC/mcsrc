@@ -6,15 +6,16 @@ import { jarIndex } from '../workers/jar-index/client';
 import type { Field, Method } from '../workers/jar-index/types';
 
 export const jarClasses = jarIndex.pipe(
-    map(index => ({
-        index,
-        classes: Object.keys(index.minecraftJar.jar.entries)
-            .filter((file): file is ClassFilePath => isClassFilePath(file) && !file.includes('$'))
-    })),
+    map(index => {
+        const classes = Object.keys(index.minecraftJar.jar.entries)
+            .filter((file): file is ClassFilePath => isClassFilePath(file) && !file.includes('$'));
+        return { index, classes, paths: new Set(classes) };
+    }),
     shareReplay({ bufferSize: 1, refCount: true })
 );
 
 export const classesList = jarClasses.pipe(map(jar => jar.classes));
+export const classPaths = jarClasses.pipe(map(jar => jar.paths));
 
 const debouncedSearchQuery: Observable<string> = searchQuery.pipe(
     debounceTime(200),

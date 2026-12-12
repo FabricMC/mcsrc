@@ -65,7 +65,7 @@ export function jumpToToken(
 
 export function createDefinitionProvider(
     decompileResultRef: { current: DecompileResult | undefined; },
-    classListRef: { current: string[] | undefined; }
+    classes: ReadonlySet<ClassFilePath> | undefined
 ) {
     return {
         async provideDefinition(model: editor.ITextModel, position: IPosition, token: CancellationToken) {
@@ -77,7 +77,6 @@ export function createDefinitionProvider(
             }
 
             const decompileResult = decompileResultRef.current;
-            const classList = classListRef.current;
 
             const lines = model.getLinesContent();
             let charCount = 0;
@@ -100,7 +99,7 @@ export function createDefinitionProvider(
                     const baseClassName = outerClassFilePath(className);
                     console.log(`Found token for definition: ${className} at offset ${token.start}`);
 
-                    if (classList && (classList.includes(className) || classList.includes(baseClassName))) {
+                    if (classes?.has(baseClassName)) {
                         const range = new Range(lineNumber, column, lineNumber, column + token.length);
 
                         return {

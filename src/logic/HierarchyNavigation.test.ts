@@ -100,8 +100,23 @@ describe('Hierarchy navigation', () => {
             classData('Parent'), classData('Child', ['Parent']), classData('Sibling', ['Parent']),
             classData('Inherited', ['Child']), classData('Unrelated'),
         ], [memberData('Parent'), memberData('Child'), memberData('Sibling'), memberData('Unrelated')]);
-        expect(index.methodHierarchy(toClassName('Child'), 'run', '()V').sort()).toEqual([
-            'Child:run:()V', 'Inherited:run:()V', 'Parent:run:()V', 'Sibling:run:()V',
+        expect(index.methodHierarchy(toClassName('Child'), 'run', '()V')).toEqual([
+            'Child:run:()V', 'Parent:run:()V', 'Sibling:run:()V', 'Inherited:run:()V',
+        ]);
+    });
+
+    it('includes inherited field owners in class order and excludes shadowing branches', () => {
+        const parent = memberData('Parent');
+        const shadow = memberData('Shadow');
+        parent.fields.push(`${parent.className}:value:I`);
+        shadow.fields.push(`${shadow.className}:value:I`);
+        const index = new HierarchyNavigation([
+            classData('Sibling', ['Parent']), classData('Parent'), classData('Child', ['Parent']),
+            classData('Shadow', ['Parent']), classData('Inherited', ['Shadow']),
+        ], [parent, shadow]);
+
+        expect(index.fieldReferenceKeys(toClassName('Child'), 'value', 'I')).toEqual([
+            'Child:value:I', 'Sibling:value:I', 'Parent:value:I',
         ]);
     });
 

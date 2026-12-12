@@ -1,24 +1,37 @@
 import { javadocAltersDecompileOutput } from "../../javadoc/JavadocState";
-import { RuntimeLibraries, type RuntimeLibrariesConfig } from "../../javadoc/RuntimeLibraries";
+import { RuntimeLibraries } from "../../javadoc/RuntimeLibraries";
 import { UnpickProcessor } from "./Unpick";
-import type { UnpickConfig } from "../../unpick/UnpickDefinitions";
 import * as vf from "../../logic/vineflower/vineflower";
 import * as Comlink from "comlink";
-import Dexie, { type EntityTable, type Table } from "dexie";
+import Dexie, { type Table } from "dexie";
 import type { Token } from "../../logic/Tokens";
-import { type DecompileResult, type DecompileOption, type DecompileData, DecompileJar } from "./types";
-import { openJar } from "../../utils/Jar";
+import { jarClasses, type DecompileConfig, type DecompileResult, type JarSource } from "./types";
+import { toArrayBuffer } from "../../utils/ArrayBuffer";
+import { openJar, type Jar } from "../../utils/Jar";
 import { JarIndexer } from "../jar-index/types";
 import { DEFAULT_VERSION, type Version } from "../../logic/vineflower/versions";
-import { classNameFromDottedClassName, toClassName, type ClassName } from "../../utils/Names";
+import { classNameFromDottedClassName, toClassFilePath, toClassName, type ClassName } from "../../utils/Names";
+
+interface OpenJar extends Jar {
+    id: number;
+    classes: ClassName[];
+}
+
+type CachedResult = DecompileResult & { optionsKey: string };
+
+function optionsKey(options: vf.Options): string {
+    return JSON.stringify(options, Object.keys(options).sort());
+}
 
 interface DecompileContext {
+    options: vf.Options;
     useCache: boolean;
     runtimeLibraries?: RuntimeLibraries;
     unpick?: UnpickProcessor;
 }
 
 export class DecompileWorker {
+    #jar?: OpenJar;
     #unpick: UnpickProcessor | undefined;
     #runtimeLibraries = new RuntimeLibraries();
     #lastPromise: Promise<unknown> | undefined = undefined;
@@ -42,16 +55,15 @@ export class DecompileWorker {
     scheduleClose = () => this.schedule(async () => close());
 
     db = new Dexie("decompiler") as Dexie & {
-        options: EntityTable<DecompileOption, "key">,
-        results7: Table<DecompileResult, [string, number, string, string, Version]>,
+        results8: Table<CachedResult, [string, number, string, string, Version, string]>;
     };
 
     constructor(version: Version = DEFAULT_VERSION) {
         this.#version = version;
-        this.db.version(8).stores({
-            options: "key",
-            results7: "[className+checksum+language+jarName+version]",
-            // Refresh cached results that may lack parameter token metadata.
+        this.db.version(9).stores({
+            results8: "[className+checksum+language+jarName+version+optionsKey]",
+            options: null,
+            results7: null,
             results6: null,
             results5: null,
             results4: null,
@@ -61,71 +73,44 @@ export class DecompileWorker {
         });
     }
 
-    #options: vf.Options | undefined = undefined;
-    async getOptions(): Promise<vf.Options> {
-        if (this.#options) return this.#options;
-
-        const dbOptions = await this.db.options.toArray();
-        this.#options = Object.fromEntries(dbOptions.map((it) => [it.key, it.value]));
-        return this.#options;
-    }
-
-    setOptions = (options: vf.Options, sab: SharedArrayBuffer) => this.schedule(async () => {
-        this.#options = undefined;
-
-        // Only set the DB on one worker, should be propagated everywhere else.
-        const state = new Uint32Array(sab);
-        if (Atomics.add(state, 0, 1) >= 1) return;
-
-        const dbOptions = await this.db.options.toArray();
-
-        let changed = false;
-        const notVisited = new Set(Object.keys(options));
-        for (const dbOption of dbOptions) {
-            const option = options[dbOption.key];
-            if (option !== dbOption.value) changed = true;
-            if (option) notVisited.delete(dbOption.key);
-        }
-
-        if (changed || notVisited.size > 0) {
-            await this.db.results7.clear();
-        }
-
-        await this.db.options.clear();
-        await this.db.options.bulkAdd(Object.entries(options).map(([k, v]) => ({ key: k, value: v })));
-    });
-
-    loadVFRuntime = (preferWasm: boolean, version: Version) => this.schedule(() => {
+    configure = (preferWasm: boolean, version: Version) => {
         this.#preferWasmRuntime = preferWasm;
         this.#version = version;
-        return vf.loadRuntime(preferWasm, this.#version);
-    });
+    };
+
+    async #openJar(source: JarSource): Promise<OpenJar> {
+        if (this.#jar?.id === source.id) return this.#jar;
+
+        const jar = await openJar(source.name, source.blob);
+        this.#jar = { ...jar, id: source.id, classes: jarClasses(jar) };
+        return this.#jar;
+    }
 
     clear = (): Promise<number> => this.schedule(async () => {
-        const count = await this.db.results7.count();
-        await this.db.results7.clear();
+        const count = await this.db.results8.count();
+        await this.db.results8.clear();
         return count;
     });
 
     decompileMany = (
-        jarName: string,
-        jarBlob: Blob,
+        source: JarSource,
         classNames: ClassName[],
         sab: SharedArrayBuffer,
         splits: number,
+        options: vf.Options,
         logger?: (index: number) => Promise<void> | void,
     ): Promise<number> => this.schedule(async () => {
         const state = new Uint32Array(sab);
-        const jar = new DecompileJar(await openJar(jarName, jarBlob));
+        const jar = await this.#openJar(source);
+        const key = optionsKey(options);
 
         let logPromises: Promise<void>[] = [];
         let nameLogger;
         if (logger) {
             const class2index = new Map(classNames.map((v, i) => [v, i] as [ClassName, number]));
             nameLogger = (className: ClassName) => {
-                if (!class2index) return;
                 const i = class2index.get(className);
-                if (i) logPromises.push(Promise.resolve(logger!(i)));
+                if (i !== undefined) logPromises.push(Promise.resolve(logger!(i)));
             };
         }
 
@@ -139,12 +124,12 @@ export class DecompileWorker {
                 if ((i + j) >= classNames.length) break;
 
                 const className = classNames[i + j];
-                const checksum = jar.proxy[className]?.checksum;
-                if (!checksum) continue;
+                const checksum = jar.entries[toClassFilePath(className)]?.crc32;
+                if (checksum === undefined) continue;
 
-                const dbCount = await this.db.results7
-                    .where("[className+checksum+language+jarName+version]")
-                    .equals([className, checksum, "java", jarName, this.#version])
+                const dbCount = await this.db.results8
+                    .where(":id")
+                    .equals([className, checksum, "java", jar.name, this.#version, key])
                     .count();
 
                 if (dbCount >= 1) {
@@ -155,8 +140,10 @@ export class DecompileWorker {
             }
 
             try {
-                const result = await this.#decompile(jarName, jar.classes, targetClassNames, jar.proxy, nameLogger);
-                count += result.length;
+                if (targetClassNames.length > 0) {
+                    const result = await this.#decompile(jar, targetClassNames, { useCache: true, options }, nameLogger);
+                    count += result.length;
+                }
             } catch (e) {
                 console.error("Error during decompilation:", e);
             }
@@ -170,21 +157,24 @@ export class DecompileWorker {
 
     decompile = (
         className: ClassName,
-        jarName: string,
-        jarBlob: Blob,
-        unpick?: UnpickConfig,
-        runtimeLibraries?: RuntimeLibrariesConfig,
+        checksum: number,
+        source: JarSource,
+        { options, unpick, runtimeLibraries }: DecompileConfig,
     ): Promise<DecompileResult> => this.schedule(async () => {
         try {
-            const jar = new DecompileJar(await openJar(jarName, jarBlob));
-            const checksum = jar.proxy[className]?.checksum;
-            this.#runtimeLibraries.load(runtimeLibraries);
             const useCache = !javadocAltersDecompileOutput({ kind: "directory", unpick, runtimeLibraries });
-            const context: DecompileContext = { useCache };
+            if (useCache) {
+                const cached = await this.db.results8.get([className, checksum, "java", source.name, this.#version, optionsKey(options)]);
+                if (cached) return cached;
+            }
+
+            const jar = await this.#openJar(source);
+            this.#runtimeLibraries.load(runtimeLibraries);
+            const context: DecompileContext = { useCache, options };
             if (unpick && unpick.definitions.length > 0 && runtimeLibraries?.files.length) {
                 this.#unpick ??= new UnpickProcessor();
                 try {
-                    await this.#unpick.load(unpick, jar.jar, this.#runtimeLibraries);
+                    await this.#unpick.load(unpick, jar, this.#runtimeLibraries);
                     context.unpick = this.#unpick;
                 } catch (error) {
                     console.warn("Unable to load Unpick definitions:", error);
@@ -194,20 +184,15 @@ export class DecompileWorker {
                 this.#unpick = undefined;
             }
 
-            if (useCache) {
-                const cached = await this.db.results7.get([className, checksum, "java", jarName, this.#version]);
-                if (cached) return cached;
-            }
-
             if (!useCache) context.runtimeLibraries = this.#runtimeLibraries;
-            const result = await this.#decompile(jarName, jar.classes, [className], jar.proxy, undefined, context);
+            const result = await this.#decompile(jar, [className], context);
             return result[0];
         } catch (e) {
             console.error(`Error during decompilation of class '${className}':`, e);
             return {
                 className,
                 checksum: 0,
-                jarName,
+                jarName: source.name,
                 source: `// Error during decompilation: ${(e as Error).message}`,
                 tokens: [],
                 language: "java",
@@ -217,12 +202,10 @@ export class DecompileWorker {
     });
 
     async #decompile(
-        jarName: string,
-        jarClasses: ClassName[],
+        jar: OpenJar,
         classNames: ClassName[],
-        classData: DecompileData,
+        context: DecompileContext,
         logger?: (className: ClassName) => void,
-        context: DecompileContext = { useCache: true },
     ): Promise<DecompileResult[]> {
         await vf.loadRuntime(this.#preferWasmRuntime, this.#version);
 
@@ -236,7 +219,7 @@ export class DecompileWorker {
             source: async (name) => {
                 if (unpickFailure) return null;
                 const className = toClassName(name);
-                const data = await classData[className]?.data;
+                const data = await jar.entries[toClassFilePath(className)]?.bytes();
 
                 if (!data) {
                     const libraryBytes = await context.runtimeLibraries?.getClassBytes(name);
@@ -261,8 +244,8 @@ export class DecompileWorker {
                     return null;
                 }
             },
-            resources: jarClasses,
-            options: await this.getOptions(),
+            resources: jar.classes,
+            options: context.options,
             logger: {
                 writeMessage(level, message, error) {
                     switch (level) {
@@ -310,10 +293,11 @@ export class DecompileWorker {
         }).catch(error => { throw unpickFailure ?? error; });
         if (unpickFailure) throw unpickFailure;
 
-        const res: DecompileResult[] = [];
+        const res: CachedResult[] = [];
+        const key = optionsKey(context.options);
         for (const [rawClassName, source] of Object.entries(sources)) {
             const className = toClassName(rawClassName);
-            const checksum = classData[className]?.checksum ?? 0;
+            const checksum = jar.entries[toClassFilePath(className)]?.crc32 ?? 0;
             const sourceStr = source as string;
             const tokens = allTokens[sourceStr] ?? [];
 
@@ -337,27 +321,37 @@ export class DecompileWorker {
             }
 
             tokens.sort((a, b) => a.start - b.start);
-            res.push({ className, checksum, jarName, source: sourceStr, tokens, language: "java", version: this.#version });
+            res.push({ className, checksum, jarName: jar.name, source: sourceStr, tokens, language: "java", version: this.#version, optionsKey: key });
         }
 
-        if (context.useCache) await this.db.results7.bulkPut(res);
+        if (context.useCache) await this.db.results8.bulkPut(res);
         return res;
     }
 
     #indexer = new JarIndexer();
-    getClassBytecode = (className: ClassName, checksum: number, jarName: string, classData: ArrayBufferLike[]): Promise<DecompileResult> => this.schedule(async () => {
-        let result = await this.db.results7.get([className, checksum, "bytecode", jarName, this.#version]);
-        if (result) return result;
+    getClassBytecode = (className: ClassName, checksum: number, source: JarSource): Promise<DecompileResult> => this.schedule(async () => {
+        const cached = await this.db.results8.get([className, checksum, "bytecode", source.name, this.#version, ""]);
+        if (cached) return cached;
 
+        const result: CachedResult = {
+            className, checksum, jarName: source.name, source: "", tokens: [],
+            language: "bytecode", version: this.#version, optionsKey: ""
+        };
         try {
-            const bytecode = await this.#indexer.getBytecode(classData);
-            result = { className, checksum, jarName, source: bytecode, tokens: [], language: "bytecode", version: this.#version };
+            const jar = await this.#openJar(source);
+            const nested = jar.classes.filter(name => name.startsWith(`${className}$`));
+            const classData = await Promise.all([className, ...nested].map(async name => {
+                const bytes = await jar.entries[toClassFilePath(name)]!.bytes();
+                return toArrayBuffer(bytes);
+            }));
+            result.source = await this.#indexer.getBytecode(classData);
         } catch (e) {
             console.error(`Error during bytecode retrieval of class '${className}':`, e);
-            result = { className, checksum, jarName, source: `// Error during bytecode retrieval: ${(e as Error).message}`, tokens: [], language: "bytecode", version: this.#version };
+            result.source = `// Error during bytecode retrieval: ${(e as Error).message}`;
+            return result;
         }
 
-        await this.db.results7.put(result);
+        await this.db.results8.put(result);
         return result;
     });
 }

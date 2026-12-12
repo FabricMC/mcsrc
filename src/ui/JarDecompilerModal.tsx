@@ -4,7 +4,7 @@ import { useObservable } from "../utils/UseObservable";
 import { BooleanOption, NumberOption } from "./settings/SettingsControls";
 import { decompilerSplits, decompilerThreads, displayLambdas, MAX_THREADS, preferWasmDecompiler } from "../logic/Settings";
 import { getDecompilerOptions } from "../logic/Decompiler";
-import { decompileEntireJar, deleteCache, setOptions, type DecompileEntireJarTask } from "../workers/decompile/client";
+import { decompileEntireJar, deleteCache, type DecompileEntireJarTask } from "../workers/decompile/client";
 import { minecraftJar } from "../logic/MinecraftApi";
 import { DEFAULT_VERSION } from "../logic/vineflower/versions";
 
@@ -17,13 +17,12 @@ export const JarDecompilerModal = () => {
     const [messageApi, messageCtx] = message.useMessage();
     const [modalApi, modalCtx] = Modal.useModal();
 
-    const onOk = async () => {
+    const onOk = () => {
         modalOpen.next(false);
         if (!jar) return;
 
-        await setOptions(getDecompilerOptions(displayLambdas.value));
-
         const task = decompileEntireJar(jar.jar, DEFAULT_VERSION, {
+            decompilerOptions: getDecompilerOptions(displayLambdas.value),
             threads: decompilerThreads.value,
             splits: decompilerSplits.value,
             logger(progress, current, total) {

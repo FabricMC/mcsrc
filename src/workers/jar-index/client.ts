@@ -1,7 +1,7 @@
 import * as Comlink from "comlink";
 import { BehaviorSubject, distinctUntilChanged, Observable, shareReplay, switchMap } from "rxjs";
 import { minecraftJar, type MinecraftJar } from "../../logic/MinecraftApi";
-import type {ClassDataString, JarIndexer, MemberData, ReferenceKey, ReferenceString} from "./types";
+import type { ClassDataString, JarIndexer, MemberData, ReferenceKey } from "./types";
 import Dexie, { type EntityTable } from "dexie";
 import { isClassFilePath, toClassName, type ClassFilePath, type ClassName } from "../../utils/Names";
 
@@ -144,16 +144,13 @@ export class JarIndex {
         }
     }
 
-    async getReference(key: ReferenceKey): Promise<ReferenceString[]> {
+    async getReferences(keys: ReferenceKey[]) {
         await this.indexJar();
-
-        let results: Promise<ReferenceString[]>[] = [];
-
-        for (const worker of this.workers) {
-            results.push(worker.c.getReference(key));
-        }
-
-        return Promise.all(results).then(arrays => arrays.flat());
+        const batches = await Promise.all(this.workers.map(worker => worker.c.getReferences(keys)));
+        return keys.map((key, position) => ({
+            key,
+            references: batches.flatMap(batch => batch[position])
+        }));
     }
 
     getMemberData(): Promise<MemberData[]> {
