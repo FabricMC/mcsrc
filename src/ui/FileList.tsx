@@ -1,11 +1,11 @@
 // oxlint-disable typescript/no-base-to-string
 import { Tree, Dropdown, message } from 'antd';
-import type { GetRef, TreeDataNode, TreeProps, MenuProps } from 'antd';
+import type { TreeDataNode, TreeProps, MenuProps } from 'antd';
 import { CaretDownFilled } from '@ant-design/icons';
 import { catchError, combineLatest, map, Observable, of, switchMap } from 'rxjs';
 import { classPaths, jarClasses } from '../logic/JarFile';
 import { useObservable } from '../utils/UseObservable';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Key } from 'antd/es/table/interface';
 import { openCodeTab } from '../logic/tabs';
 import { minecraftJar, type MinecraftJar } from '../logic/MinecraftApi';
@@ -232,19 +232,10 @@ const getMenuItems = (
 };
 
 const FileList = () => {
-    const tree = useRef<GetRef<typeof Tree.DirectoryTree>>(null);
-    const [height, setHeight] = useState(0);
     const [expandedKeys, setExpandedKeys] = useState<Key[]>(() =>
         selectedFile.value ? getPathKeys(selectedFile.value) : ['net', 'net/minecraft']
     );
     const [contextMenu, setContextMenu] = useState<ContextMenuInfo | null>(null);
-
-    const measureTree = useCallback((container: HTMLDivElement | null) => {
-        if (!container) return;
-        const observer = new ResizeObserver(([entry]) => setHeight(entry.contentRect.height));
-        observer.observe(container);
-        return () => observer.disconnect();
-    }, []);
 
     const jar = useObservable(minecraftJar);
     const permalinkingSupported = useObservable(supportsPermalinking);
@@ -259,19 +250,15 @@ const FileList = () => {
 
     const treeData = useObservable(fileTree);
     const selectedPath = selectedKeys?.[0];
-    const canRevealSelection = height > 0 && !!treeData && !!selectedPath && classes?.has(selectedPath);
 
     useEffect(() => {
-        if (!canRevealSelection) return;
+        if (!selectedPath) return;
         const parents = getPathKeys(selectedPath);
         setExpandedKeys(keys => {
             const missing = parents.filter(key => !keys.includes(key));
             return missing.length ? [...keys, ...missing] : keys;
         });
-        // DirectoryTree applies expanded keys in an effect before the row can be scrolled into view.
-        const frame = requestAnimationFrame(() => tree.current?.scrollTo({ key: selectedPath }));
-        return () => cancelAnimationFrame(frame);
-    }, [selectedPath, canRevealSelection]);
+    }, [selectedPath]);
 
     useEffect(() => {
         const closeMenu = () => setContextMenu(null);
@@ -295,10 +282,8 @@ const FileList = () => {
     }, jar, permalinkingSupported), [contextMenu, jar, permalinkingSupported]);
 
     return (
-        <div ref={measureTree} style={{ height: '100%' }}>
+        <>
             <Tree.DirectoryTree
-                ref={tree}
-                height={height}
                 showLine
                 motion={0}
                 switcherIcon={({ expanded }) => (
@@ -306,12 +291,12 @@ const FileList = () => {
                 )}
                 selectedKeys={selectedKeys}
                 onSelect={onSelect}
-                treeData={height > 0 ? treeData : undefined}
+                treeData={treeData}
                 expandedKeys={expandedKeys}
                 onExpand={setExpandedKeys}
                 onRightClick={onRightClick}
                 titleRender={(nodeData) => (
-                    <span title={nodeData.title?.toString()} style={{ userSelect: "none" }}>{nodeData.title?.toString()}</span>
+                    <span style={{ userSelect: "none" }}>{nodeData.title?.toString()}</span>
                 )}
             />
             {contextMenu && (
@@ -325,7 +310,7 @@ const FileList = () => {
                     </Dropdown>
                 </div>
             )}
-        </div>
+        </>
     );
 };
 
