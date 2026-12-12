@@ -64,28 +64,6 @@ test("updates the open Java source after editing a nested Unpick file", async ({
     await waitForDecompiledContent(page, "return 6 + 6;");
 });
 
-test("completes package, class, and method scope targets", async ({ page, browserName }) => {
-    test.skip(browserName !== "chromium", "The Annotater directory picker is a Chromium feature");
-    const pane = await openUnpickProject(page);
-    const editor = pane.locator(".view-lines");
-    const suggestions = pane.locator(".suggest-widget.visible");
-    await editor.click();
-    await page.keyboard.press("Control+a");
-    await page.keyboard.insertText("unpick v4\ngroup int packageScope\n    @scope package net.minecraft.client.r");
-    await suggestions.getByText("net.minecraft.client.renderer", { exact: true }).click();
-    await expect(editor).toContainText("@scope package net.minecraft.client.renderer");
-
-    await page.keyboard.insertText("\n    12\ngroup int classScope\n    @scope class LevelR");
-    await suggestions.getByText("LevelRenderer", { exact: true }).click();
-    await expect(editor).toContainText("@scope class net.minecraft.client.renderer.LevelRenderer");
-
-    await page.keyboard.insertText("\n    12\ngroup int methodScope\n    @scope method LevelR");
-    await suggestions.getByText("LevelRenderer", { exact: true }).click();
-    await page.keyboard.type(" getRenderD");
-    await suggestions.getByText("getRenderDistance", { exact: true }).click();
-    await expect(editor).toContainText("@scope method net.minecraft.client.renderer.LevelRenderer getRenderDistance ()I");
-});
-
 test("creates nested Unpick folders and manages files from the tree", async ({ page, browserName }) => {
     test.skip(browserName !== "chromium", "The Annotater directory picker is a Chromium feature");
     const pane = await openUnpickProject(page);

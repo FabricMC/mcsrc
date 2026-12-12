@@ -3,6 +3,7 @@ import { useObservable } from "../utils/UseObservable";
 import { distinctUntilChanged, map } from "rxjs";
 import { indexProgress } from "../workers/jar-index/client";
 import { useEffect } from "react";
+import { useT } from '../i18n/I18n';
 
 const distinctJarIndexProgress = indexProgress.pipe(
     map(Math.round),
@@ -17,6 +18,7 @@ const IndexProgress = () => {
 
 const IndexProgressNotification = () => {
     const [notificationApi, contextHolder] = notification.useNotification();
+    const t = useT();
 
     useEffect(() => {
         const sub = distinctJarIndexProgress.subscribe(progress => {
@@ -26,7 +28,7 @@ const IndexProgressNotification = () => {
                     placement: "bottomRight",
                     closable: false,
                     duration: 0,
-                    message: "Indexing Minecraft Jar...",
+                    message: t('Indexing Minecraft Jar...'),
                     description: <IndexProgress />
                 });
             } else if (progress === -1) {
@@ -37,7 +39,7 @@ const IndexProgressNotification = () => {
         return () => {
             sub.unsubscribe();
         };
-    }, [notificationApi]);
+    }, [notificationApi, t]);
 
     return contextHolder;
 };

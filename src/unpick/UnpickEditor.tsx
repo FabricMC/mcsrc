@@ -7,6 +7,7 @@ import type { JavadocDirectorySource } from "../javadoc/JavadocStorage";
 import { UnpickFileList } from "./UnpickFileList";
 import { registerUnpickLanguage, UNPICK_LANGUAGE } from "./UnpickLanguage";
 import { useUnpickEditor } from "./useUnpickEditor";
+import { useT } from "../i18n/I18n";
 
 registerUnpickLanguage(monacoEditor);
 
@@ -15,6 +16,7 @@ const UnpickEditor = ({ source, directory }: {
     directory: FileSystemDirectoryHandle;
 }) => {
     const darkMode = useObservable(isDarkMode);
+    const t = useT();
     const {
         busy,
         error,
@@ -30,7 +32,7 @@ const UnpickEditor = ({ source, directory }: {
     return (
         <Flex
             role="region"
-            aria-label="Unpick definitions"
+            aria-label={t("Unpick definitions")}
             gap="small"
             style={{ height: "100%", boxSizing: "border-box", padding: 8 }}
         >
@@ -47,7 +49,7 @@ const UnpickEditor = ({ source, directory }: {
                             onMount={editor => setModel(editor.getModel())}
                             onChange={value => saveEdit(selected.path, value ?? "")}
                             options={{
-                                ariaLabel: "Unpick definition",
+                                ariaLabel: t("Unpick definition"),
                                 readOnly: busy,
                                 autoIndent: "none",
                                 minimap: { enabled: false },
@@ -60,14 +62,14 @@ const UnpickEditor = ({ source, directory }: {
                 ) : (
                     <Empty
                         image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        description={busy ? "Reading definitions…" : fileList.files.length ? "Select an Unpick file" : "No Unpick files"}
+                        description={busy ? t("Reading definitions…") : fileList.files.length ? t("Select an Unpick file") : t("No Unpick files")}
                     />
                 )}
                 {error && <Alert type="error" title={error} />}
                 {saveError && (
                     <Alert type="error" title={saveError} action={
-                        <Popconfirm title="Discard unsaved Unpick edits?" onConfirm={discardDrafts}>
-                            <Button size="small" disabled={busy}>Discard draft</Button>
+                        <Popconfirm title={t("Discard unsaved Unpick edits?")} onConfirm={discardDrafts}>
+                            <Button size="small" disabled={busy}>{t("Discard draft")}</Button>
                         </Popconfirm>
                     } />
                 )}

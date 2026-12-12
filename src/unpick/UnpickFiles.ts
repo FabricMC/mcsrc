@@ -1,5 +1,6 @@
 import type { UnpickDefinition } from "./UnpickDefinitions";
 import { collectFiles, getDirectory, isNotFoundError, writeFile } from "../javadoc/DirectoryFiles";
+import { t } from "../i18n/I18n";
 
 export async function readUnpickFiles(directory: FileSystemDirectoryHandle, folders?: string[]): Promise<UnpickDefinition[]> {
     const files = await collectFiles(directory, ".unpick", folders);
@@ -51,8 +52,8 @@ export async function changeUnpickFile(
     });
     const diskContent = existing ? await (await existing.getFile()).text() : undefined;
     if (diskContent !== previous) {
-        if (previous === undefined) throw new Error(`${path} already exists.`);
-        throw new Error(`${path} changed on disk.`);
+        if (previous === undefined) throw new Error(t('{0} already exists.', path));
+        throw new Error(t('{0} changed on disk.', path));
     }
 
     if (content === undefined) {

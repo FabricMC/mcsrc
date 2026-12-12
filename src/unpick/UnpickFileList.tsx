@@ -1,6 +1,7 @@
 import { CaretDownFilled, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, FolderAddOutlined, MenuFoldOutlined, MenuUnfoldOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icons";
 import { Badge, Button, Dropdown, Flex, Input, Modal, Space, Tooltip, Tree, theme, type TreeDataNode } from "antd";
 import { useEffect, useState, type Key } from "react";
+import { useT } from "../i18n/I18n";
 import { entryName, parentPath } from "./UnpickFiles";
 import type { useUnpickEditor } from "./useUnpickEditor";
 
@@ -25,6 +26,7 @@ export function UnpickFileList({
     const [expandedKeys, setExpandedKeys] = useState<Key[]>([]);
     const [modal, modalContext] = Modal.useModal();
     const { token } = theme.useToken();
+    const t = useT();
 
     useEffect(() => {
         const parents: string[] = [];
@@ -48,8 +50,8 @@ export function UnpickFileList({
                     menu={{
                         "aria-label": path,
                         items: [
-                            { key: "directory", label: "New folder", icon: <FolderAddOutlined /> },
-                            { key: "file", label: "New file", icon: <PlusOutlined /> },
+                            { key: "directory", label: t("New folder"), icon: <FolderAddOutlined /> },
+                            { key: "file", label: t("New file"), icon: <PlusOutlined /> },
                         ],
                         onClick: ({ key, domEvent }) => {
                             domEvent.stopPropagation();
@@ -75,7 +77,7 @@ export function UnpickFileList({
                     menu={{ items: [
                         {
                             key: "rename",
-                            label: "Rename file",
+                            label: t("Rename file"),
                             icon: <EditOutlined />,
                             onClick: ({ domEvent }) => {
                                 domEvent.stopPropagation();
@@ -85,14 +87,14 @@ export function UnpickFileList({
                         },
                         {
                             key: "delete",
-                            label: "Delete file",
+                            label: t("Delete file"),
                             icon: <DeleteOutlined />,
                             danger: true,
                             onClick: ({ domEvent }) => {
                                 domEvent.stopPropagation();
                                 modal.confirm({
-                                    title: "Delete " + file.path + "?",
-                                    okText: "Delete",
+                                    title: t("Delete {0}?", file.path),
+                                    okText: t("Delete"),
                                     okButtonProps: { danger: true },
                                     onOk: () => deleteFile(file.path),
                                 });
@@ -103,8 +105,8 @@ export function UnpickFileList({
                     <span title={file.path} style={{ display: "block", color: file.invalid ? token.colorError : undefined }}>
                         {entryName(file.path)}
                         {file.unsaved && (
-                            <Tooltip title="Unsaved changes" placement="right">
-                                <Badge status="warning" role="status" aria-label="Unsaved changes" style={{ marginInlineStart: 4 }} />
+                            <Tooltip title={t("Unsaved changes")} placement="right">
+                                <Badge status="warning" role="status" aria-label={t("Unsaved changes")} style={{ marginInlineStart: 4 }} />
                             </Tooltip>
                         )}
                     </span>
@@ -112,54 +114,63 @@ export function UnpickFileList({
             ),
         });
     }
-    const nameLabel = nameEdit?.kind === "directory" ? "folder" : "file";
+    const nameEditAriaLabel = nameEdit
+        ? nameEdit.originalPath
+            ? (nameEdit.kind === "directory" ? t("Rename Unpick folder name") : t("Rename Unpick file name"))
+            : (nameEdit.kind === "directory" ? t("New Unpick folder name") : t("New Unpick file name"))
+        : "";
+    const submitNameAriaLabel = nameEdit
+        ? nameEdit.originalPath
+            ? (nameEdit.kind === "directory" ? t("Save folder") : t("Save file"))
+            : (nameEdit.kind === "directory" ? t("Create folder") : t("Create file"))
+        : "";
 
     return (
         <>
             {modalContext}
             <Flex vertical gap={4} style={{ width: sidebarOpen ? "min(220px, 45%)" : 24, flexShrink: 0, overflow: "auto" }}>
                 <Flex align="center" vertical={!sidebarOpen} wrap={sidebarOpen ? "wrap" : undefined} gap={sidebarOpen ? 0 : 4}>
-                    <Tooltip title={sidebarOpen ? "Hide files" : "Show files"}>
+                    <Tooltip title={sidebarOpen ? t("Hide files") : t("Show files")}>
                         <Button
                             type="text"
                             size="small"
                             icon={sidebarOpen ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
-                            aria-label="Toggle Unpick file sidebar"
+                            aria-label={t("Toggle Unpick file sidebar")}
                             aria-expanded={sidebarOpen}
                             onClick={() => setSidebarOpen(open => !open)}
                         />
                     </Tooltip>
                     {sidebarOpen && <>
-                        <Tooltip title="Select top level">
-                            <Button type="text" size="small" aria-label="Select top level" disabled={busy}
+                        <Tooltip title={t("Select top level")}>
+                            <Button type="text" size="small" aria-label={t("Select top level")} disabled={busy}
                                 style={{ flex: 1, justifyContent: "start", fontWeight: token.fontWeightStrong }}
                                 onClick={() => selectEntry("")}>
-                                Files
+                                {t("Files")}
                             </Button>
                         </Tooltip>
-                        <Tooltip title="New file">
+                        <Tooltip title={t("New file")}>
                             <Button
                                 type="text"
                                 size="small"
                                 icon={<PlusOutlined />}
-                                aria-label="New file"
+                                aria-label={t("New file")}
                                 disabled={busy}
                                 onClick={() => setNameEdit({ kind: "file", name: "" })}
                             />
                         </Tooltip>
-                        <Tooltip title="New folder">
+                        <Tooltip title={t("New folder")}>
                             <Button
                                 type="text"
                                 size="small"
                                 icon={<FolderAddOutlined />}
-                                aria-label="New folder"
+                                aria-label={t("New folder")}
                                 disabled={busy}
                                 onClick={() => setNameEdit({ kind: "directory", name: "" })}
                             />
                         </Tooltip>
                     </>}
-                    <Tooltip title="Refresh files" placement={sidebarOpen ? "top" : "right"}>
-                        <Button type="text" size="small" icon={<ReloadOutlined />} aria-label="Refresh files" disabled={busy} onClick={refresh} />
+                    <Tooltip title={t("Refresh files")} placement={sidebarOpen ? "top" : "right"}>
+                        <Button type="text" size="small" icon={<ReloadOutlined />} aria-label={t("Refresh files")} disabled={busy} onClick={refresh} />
                     </Tooltip>
                 </Flex>
                 {sidebarOpen && nameEdit && (
@@ -167,20 +178,20 @@ export function UnpickFileList({
                         <Input
                             autoFocus
                             key={nameEdit.kind + (nameEdit.originalPath ?? "")}
-                            aria-label={`${nameEdit.originalPath ? "Rename" : "New"} Unpick ${nameLabel} name`}
-                            placeholder={nameEdit.kind === "directory" ? "Folder name" : "File name (.unpick)"}
+                            aria-label={nameEditAriaLabel}
+                            placeholder={nameEdit.kind === "directory" ? t("Folder name") : t("File name (.unpick)")}
                             value={nameEdit.name}
                             disabled={busy}
                             onChange={event => setNameEdit({ ...nameEdit, name: event.target.value })}
                             onPressEnter={submitName}
                         />
-                        <Button icon={<CheckOutlined />} aria-label={`${nameEdit.originalPath ? "Save" : "Create"} ${nameLabel}`} disabled={busy} onClick={submitName} />
-                        <Button icon={<CloseOutlined />} aria-label="Cancel" disabled={busy} onClick={() => setNameEdit(undefined)} />
+                        <Button icon={<CheckOutlined />} aria-label={submitNameAriaLabel} disabled={busy} onClick={submitName} />
+                        <Button icon={<CloseOutlined />} aria-label={t("Cancel")} disabled={busy} onClick={() => setNameEdit(undefined)} />
                     </Space.Compact>
                 )}
                 {sidebarOpen && (
                     <Tree.DirectoryTree
-                        aria-label="Unpick files"
+                        aria-label={t("Unpick files")}
                         showLine
                         motion={0}
                         switcherIcon={({ expanded }) => (

@@ -9,6 +9,7 @@ import { toClassFilePath, toClassName, type ClassName } from "../utils/Names";
 import { useObservable } from "../utils/UseObservable";
 import type { ReferenceKey, ReferenceString } from "../workers/jar-index/types";
 import { ClassDataIcon, JavaIcon } from "./intellij-icons";
+import { t } from '../i18n/I18n';
 
 const rowStyle = {
     justifyContent: "flex-start",
@@ -41,7 +42,7 @@ function getReferenceLabel(reference: ReferenceString, simpleName: string) {
         };
     }
 
-    return { label: "Class declaration", title: simpleName };
+    return { label: t('Class declaration'), title: simpleName };
 }
 
 const groupedResults = combineLatest([referenceResults, hierarchyNavigation]).pipe(

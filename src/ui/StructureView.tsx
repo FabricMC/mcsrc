@@ -6,6 +6,7 @@ import { currentResult } from "../logic/Decompiler";
 import { formatDescriptor } from "../utils/JavaDescriptors";
 import { getTokenLocation, type MemberToken, type Token } from "../logic/Tokens";
 import { selectedLines } from "../logic/State";
+import { useT } from '../i18n/I18n';
 
 type StructureNode = TreeDataNode & { token?: Token; };
 
@@ -26,6 +27,7 @@ type StructureViewProps = {
 
 const StructureView = ({ onNavigate }: StructureViewProps) => {
     const decompileResult = useObservable(currentResult);
+    const t = useT();
 
     const { treeData, tokenByKey } = useMemo(() => {
         const tokenMap = new Map<string, Token>();
@@ -97,11 +99,11 @@ const StructureView = ({ onNavigate }: StructureViewProps) => {
     };
 
     if (!decompileResult || decompileResult.language !== "java") {
-        return <Empty description="Structure view unavailable" image={Empty.PRESENTED_IMAGE_SIMPLE} />;
+        return <Empty description={t('Structure view unavailable')} image={Empty.PRESENTED_IMAGE_SIMPLE} />;
     }
 
     if (treeData.length === 0) {
-        return <Empty description="No methods found" image={Empty.PRESENTED_IMAGE_SIMPLE} />;
+        return <Empty description={t('No methods found')} image={Empty.PRESENTED_IMAGE_SIMPLE} />;
     }
 
     return (

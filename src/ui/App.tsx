@@ -1,4 +1,5 @@
 import { Button, ConfigProvider, Drawer, Flex, Splitter, theme } from 'antd';
+import zhCNAntd from 'antd/locale/zh_CN';
 import Code from "./Code.tsx";
 import SideBar from './SideBar.tsx';
 import { useEffect, useState } from 'react';
@@ -15,18 +16,25 @@ import { EmptyState } from './EmptyState.tsx';
 import { CodeTab, InheritanceViewTab } from '../logic/tabs';
 import { InheritanceView } from './inheritance/InheritanceView.tsx';
 import { UnpickSplitView } from '../unpick/UnpickView';
+import { locale as appLocale } from '../i18n/I18n';
 
 const App = () => {
     const darkMode = useObservable(isDarkMode);
     const isSmall = useObservable(isThin);
     const enableDiff = useObservable(diffView);
+    const language = useObservable(appLocale.observable);
 
     useEffect(() => {
         document.documentElement.setAttribute('data-theme', darkMode ? 'dark' : 'light');
     }, [darkMode]);
 
+    useEffect(() => {
+        document.documentElement.lang = language;
+    }, [language]);
+
     return (
         <ConfigProvider
+            locale={language === 'zh-CN' ? zhCNAntd : undefined}
             theme={{
                 algorithm: darkMode ? theme.darkAlgorithm : theme.defaultAlgorithm,
                 components: {

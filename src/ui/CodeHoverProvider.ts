@@ -4,6 +4,7 @@ import { type Token } from '../logic/Tokens';
 import { findTokenAtPosition } from './CodeUtils';
 import type { DecompileResult } from "../workers/decompile/types";
 import { dottedClassNameFromClassName, type ClassFilePath } from "../utils/Names";
+import { t } from '../i18n/I18n';
 
 interface IntegerLiteral {
     value: number;
@@ -99,21 +100,21 @@ export function createHoverProvider(
                 switch (token.type) {
                     case 'class':
                         contents.push({
-                            value: `**Type**\n\n\`\`\`java\n${formattedClassName}\n\`\`\``
+                            value: t('**Type**\n\n```java\n{0}\n```', formattedClassName)
                         });
                         break;
 
                     case 'field':
                         const fieldType = formatDescriptor(token.descriptor);
                         contents.push({
-                            value: `**Field**\n\n\`\`\`java\n${fieldType} ${token.name}\n\`\`\`\n\n**Declaring class:** \`${formattedClassName}\``
+                            value: t('**Field**\n\n```java\n{0} {1}\n```\n\n**Declaring class:** `{2}`', fieldType, token.name, formattedClassName)
                         });
                         break;
 
                     case 'method':
                         const signature = formatDescriptor(token.descriptor);
                         contents.push({
-                            value: `**Method**\n\n\`\`\`java\n${token.name}${signature}\n\`\`\`\n\n**Declaring class:** \`${formattedClassName}\``
+                            value: t('**Method**\n\n```java\n{0}{1}\n```\n\n**Declaring class:** `{2}`', token.name, signature, formattedClassName)
                         });
                         break;
 
@@ -156,29 +157,29 @@ export function createHoverProvider(
             const { value } = literal;
 
             // Build hover content
-            let hoverText = `**Integer Literal**\n\n`;
-            hoverText += `**Decimal:** \`${value}\`\n\n`;
+            let hoverText = t('**Integer Literal**\n\n');
+            hoverText += t('**Decimal:** `{0}`\n\n', value);
 
             // Show hex representation
             if (value >= 0) {
-                hoverText += `**Hex:** \`0x${value.toString(16).toUpperCase()}\`\n\n`;
+                hoverText += t('**Hex:** `0x{0}`\n\n', value.toString(16).toUpperCase());
             } else {
                 // For negative numbers, show both signed and unsigned interpretations
                 const unsigned = value >>> 0; // Convert to unsigned 32-bit
-                hoverText += `**Hex (signed):** \`-0x${(-value).toString(16).toUpperCase()}\`\n\n`;
-                hoverText += `**Hex (unsigned 32-bit):** \`0x${unsigned.toString(16).toUpperCase()}\`\n\n`;
+                hoverText += t('**Hex (signed):** `-0x{0}`\n\n', (-value).toString(16).toUpperCase());
+                hoverText += t('**Hex (unsigned 32-bit):** `0x{0}`\n\n', unsigned.toString(16).toUpperCase());
             }
 
             // Show color preview for values that could be colors
             // Typically ARGB format in Java, show if value fits in 32 bits
             if (value >= 0 && value <= 0xFFFFFFFF) {
                 const rgba = intToRGBA(value);
-                hoverText += `**Color (ARGB):** ${formatColorPreview(rgba)}`;
+                hoverText += t('**Color (ARGB):** {0}', formatColorPreview(rgba));
             } else if (value < 0 && value >= -0x80000000) {
                 // Negative values as unsigned 32-bit
                 const unsigned = value >>> 0;
                 const rgba = intToRGBA(unsigned);
-                hoverText += `**Color (ARGB):** ${formatColorPreview(rgba)}`;
+                hoverText += t('**Color (ARGB):** {0}', formatColorPreview(rgba));
             }
 
             contents.push({

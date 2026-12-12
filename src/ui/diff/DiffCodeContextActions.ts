@@ -1,6 +1,7 @@
 import type { editor } from "monaco-editor";
 import { supportsPermalinking } from "../../logic/Settings";
 import { firstValueFrom } from "rxjs";
+import { t } from '../../i18n/I18n';
 
 async function setClipboard(text: string): Promise<void> {
     await navigator.clipboard.writeText(text);
@@ -12,17 +13,17 @@ export function createCopyPermalinkAction(
 ) {
     return {
         id: 'copy_permalink',
-        label: 'Copy Permalink',
+        label: t('Copy Permalink'),
         contextMenuGroupId: '9_cutcopypaste',
         run: async function (editor: editor.ICodeEditor, ...args: any[]): Promise<void> {
             const position = editor.getPosition();
             if (!position) {
-                messageApi.error("Failed to get cursor position.");
+                messageApi.error(t('Failed to get cursor position.'));
                 return;
             }
 
             if (!await firstValueFrom(supportsPermalinking)) {
-                messageApi.error("Permalinks are not supported in this environment.");
+                messageApi.error(t('Permalinks are not supported in this environment.'));
                 return;
             }
 
@@ -34,7 +35,7 @@ export function createCopyPermalinkAction(
                 await setClipboard(urlWithoutHash + "#R" + position.lineNumber);
             }
 
-            messageApi.success("Copied Permalink to clipboard.");
+            messageApi.success(t('Copied Permalink to clipboard.'));
         }
     };
 }

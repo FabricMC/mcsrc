@@ -7,6 +7,7 @@ import { referencesQuery } from "../logic/State";
 import { dottedClassNameFromClassName, outerClassFilePath, toClassFilePath, toClassName, withoutClassExtension, type ClassName } from "../utils/Names";
 import { requestTokenJump } from "./CodeExtensions";
 import type { ReferenceKey } from "../workers/jar-index/types";
+import { t } from '../i18n/I18n';
 
 type MemberType = "class" | "field" | "method";
 
@@ -33,7 +34,7 @@ function getSearchResultToken(item: SearchResult): SearchResultToken {
 
 async function setClipboard(text: string) {
     await navigator.clipboard.writeText(text);
-    message.success("Copied to clipboard.");
+    message.success(t('Copied to clipboard.'));
 }
 
 function getMenuItems(token: SearchResultToken): MenuProps["items"] {
@@ -44,18 +45,18 @@ function getMenuItems(token: SearchResultToken): MenuProps["items"] {
     return [
         {
             key: "find-all-references",
-            label: "Find All References",
+            label: t('Find All References'),
             onClick: () => referencesQuery.next(referenceKey as ReferenceKey)
         },
         {
             key: "view-inheritance",
-            label: "View Inheritance Hierarchy",
+            label: t('View Inheritance Hierarchy'),
             onClick: () => openInheritanceViewTab(`hierarchy::${token.className}`)
         },
         { type: "divider" },
         {
             key: "copy-aw",
-            label: "Copy Class Tweaker / Access Widener",
+            label: t('Copy Class Tweaker / Access Widener'),
             onClick: () => {
                 switch (token.type) {
                     case "class":
@@ -72,7 +73,7 @@ function getMenuItems(token: SearchResultToken): MenuProps["items"] {
         },
         {
             key: "copy-at",
-            label: "Copy Access Transformer",
+            label: t('Copy Access Transformer'),
             onClick: () => {
                 switch (token.type) {
                     case "class":
@@ -89,7 +90,7 @@ function getMenuItems(token: SearchResultToken): MenuProps["items"] {
         },
         {
             key: "copy-mixin",
-            label: "Copy Mixin Target",
+            label: t('Copy Mixin Target'),
             onClick: () => {
                 switch (token.type) {
                     case "class":
@@ -106,7 +107,7 @@ function getMenuItems(token: SearchResultToken): MenuProps["items"] {
         },
         {
             key: "copy-unpick-target",
-            label: "Copy Unpick Target",
+            label: t('Copy Unpick Target'),
             onClick: () => {
                 switch (token.type) {
                     case "class":
@@ -123,7 +124,7 @@ function getMenuItems(token: SearchResultToken): MenuProps["items"] {
         },
         {
             key: "copy-unpick-scope",
-            label: "Copy Unpick Scope",
+            label: t('Copy Unpick Scope'),
             disabled: token.type == "field",
             onClick: () => {
                 switch (token.type) {

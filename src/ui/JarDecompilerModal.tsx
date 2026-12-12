@@ -7,12 +7,14 @@ import { getDecompilerOptions } from "../logic/Decompiler";
 import { decompileEntireJar, deleteCache, setOptions, type DecompileEntireJarTask } from "../workers/decompile/client";
 import { minecraftJar } from "../logic/MinecraftApi";
 import { DEFAULT_VERSION } from "../logic/vineflower/versions";
+import { useT } from '../i18n/I18n';
 
 export const modalOpen = new BehaviorSubject(false);
 
 export const JarDecompilerModal = () => {
     const jar = useObservable(minecraftJar);
     const isModalOpen = useObservable(modalOpen);
+    const t = useT();
 
     const [messageApi, messageCtx] = message.useMessage();
     const [modalApi, modalCtx] = Modal.useModal();
@@ -37,7 +39,7 @@ export const JarDecompilerModal = () => {
             const elapsed = (performance.now() - start) / 1000;
             modalApi.info({
                 bodyProps: { "data-testid": "jar-decompiler-result" },
-                content: `Decompiled ${total} new classes in ${elapsed.toFixed(3)} s.`,
+                content: t('Decompiled {0} new classes in {1} s.', total, elapsed.toFixed(3)),
                 closable: true,
                 keyboard: true,
                 mask: { closable: true },
@@ -50,12 +52,12 @@ export const JarDecompilerModal = () => {
 
     const clearCache = () => {
         if (!jar) return;
-        void deleteCache().then(c => messageApi.open({ type: "success", content: `Deleted ${c} classes from cache.` }));
+        void deleteCache().then(c => messageApi.open({ type: "success", content: t('Deleted {0} classes from cache.', c) }));
     };
 
     return (
         <Modal
-            title="Decompile Entire JAR"
+            title={t('Decompile Entire JAR')}
             open={isModalOpen}
             onCancel={() => modalOpen.next(false)}
             onOk={onOk}
@@ -65,17 +67,17 @@ export const JarDecompilerModal = () => {
             {modalCtx}
             <Alert
                 type="warning"
-                title="Decompiling the entire JAR will use large amount of resources and may crash the browser."
-                description="If the browser crashed, simply reopen the page and you can continue decompiling the rest of the classes by opening this menu again."
+                title={t('Decompiling the entire JAR will use large amount of resources and may crash the browser.')}
+                description={t('If the browser crashed, simply reopen the page and you can continue decompiling the rest of the classes by opening this menu again.')}
             />
             <br />
             <Form layout="horizontal" labelCol={{ span: 9 }} wrapperCol={{ span: 8 }}>
-                <BooleanOption setting={preferWasmDecompiler} title="Prefer WASM Decompiler" tooltip="WASM decompiler might be faster than JavaScript." />
-                <NumberOption setting={decompilerThreads} title="Worker Threads" min={1} max={MAX_THREADS} />
-                <NumberOption testid="jar-decompiler-splits" setting={decompilerSplits} title="Worker Splits" min={1} />
-                <Form.Item label="Cache">
-                    <Popconfirm title="Are you sure? This will also delete cache for all versions." onConfirm={clearCache}>
-                        <Button color="danger" variant="outlined">Clear</Button>
+                <BooleanOption setting={preferWasmDecompiler} title={t('Prefer WASM Decompiler')} tooltip={t('WASM decompiler might be faster than JavaScript.')} />
+                <NumberOption setting={decompilerThreads} title={t('Worker Threads')} min={1} max={MAX_THREADS} />
+                <NumberOption testid="jar-decompiler-splits" setting={decompilerSplits} title={t('Worker Splits')} min={1} />
+                <Form.Item label={t('Cache')}>
+                    <Popconfirm title={t('Are you sure? This will also delete cache for all versions.')} onConfirm={clearCache}>
+                        <Button color="danger" variant="outlined">{t('Clear')}</Button>
                     </Popconfirm>
                 </Form.Item>
             </Form>
@@ -89,12 +91,13 @@ const taskSubject = new BehaviorSubject<DecompileEntireJarTask | undefined>(unde
 export const JarDecompilerProgressModal = () => {
     const [text, current, total] = useObservable(progressSubject) ?? [];
     const task = useObservable(taskSubject);
+    const t = useT();
 
     const percent = (current ?? 0) / (total ?? 1) * 100;
 
     return (
         <Modal
-            title="Decompiling JAR..."
+            title={t('Decompiling JAR...')}
             open={text ? true : false}
             closable={false}
             keyboard={false}
@@ -104,7 +107,7 @@ export const JarDecompilerProgressModal = () => {
                 if (task) task.stop();
                 taskSubject.next(undefined);
             }}
-            okText={task ? "Stop" : "Stopping..."}
+            okText={task ? t('Stop') : t('Stopping...')}
             footer={(_, { OkBtn }) => (
                 <OkBtn />
             )}

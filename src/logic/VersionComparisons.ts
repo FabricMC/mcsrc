@@ -1,4 +1,5 @@
 import type { VersionListEntry } from "./MinecraftApi";
+import { t } from "../i18n/I18n";
 
 export interface VersionComparison {
     key: string;
@@ -17,7 +18,7 @@ export function getVersionComparisons(versions: VersionListEntry[]): VersionComp
     if (snapshots.length > 0 && releases.length > 0) {
         comparisons.push({
             key: "snapshot-release",
-            label: "Compare latest snapshot with last release",
+            label: t("Compare latest snapshot with last release"),
             left: releases[0].id,
             right: snapshots[0].id,
         });
@@ -25,7 +26,7 @@ export function getVersionComparisons(versions: VersionListEntry[]): VersionComp
     if (snapshots.length > 1) {
         comparisons.push({
             key: "snapshots",
-            label: "Compare last two snapshots",
+            label: t("Compare last two snapshots"),
             left: snapshots[1].id,
             right: snapshots[0].id,
         });
@@ -33,7 +34,7 @@ export function getVersionComparisons(versions: VersionListEntry[]): VersionComp
     if (releases.length > 1) {
         comparisons.push({
             key: "releases",
-            label: "Compare last two releases",
+            label: t("Compare last two releases"),
             left: releases[1].id,
             right: releases[0].id,
         });

@@ -4,6 +4,7 @@ import { formatDescriptor, parseMethodDescriptor } from "../utils/JavaDescriptor
 import { simpleDottedClassName, type DottedClassName } from "../utils/Names";
 import { blockHeader } from "./UnpickCompletionProvider";
 import { findTargetMethod, parseTargetMethod } from "./UnpickTargetMethod";
+import { t } from "../i18n/I18n";
 
 export interface UnpickSymbols {
     classes(): Promise<ReadonlySet<DottedClassName>>;
@@ -11,8 +12,8 @@ export interface UnpickSymbols {
     currentClass(): DottedClassName | undefined;
 }
 
-const { Class, Field, Method, Module } = languages.CompletionItemKind;
-const MAX_NAME_SUGGESTIONS = 100;
+const { Class, Field, Method } = languages.CompletionItemKind;
+const MAX_CLASS_SUGGESTIONS = 100;
 
 export function unpickSymbolCompletionProvider(model: editor.ITextModel, symbols: UnpickSymbols) {
     return {
@@ -47,7 +48,7 @@ async function completeSymbols(model: editor.ITextModel, { lineNumber, column }:
         const suffix = after.match(/^[\w$]*[ \t]*/)?.[0] ?? "";
         const spacing = suffix.match(/[ \t]+$/)?.[0] ?? " ";
         const command = /^(?:#|$)/.test(after.slice(suffix.length))
-            ? { id: "editor.action.triggerSuggest", title: "Suggest Unpick groups" }
+            ? { id: "editor.action.triggerSuggest", title: t("Suggest Unpick groups") }
             : undefined;
         const { parameterTypes } = parseMethodDescriptor(method.descriptor);
         return {
@@ -67,10 +68,7 @@ async function completeSymbols(model: editor.ITextModel, { lineNumber, column }:
         };
     }
 
-    const scopeClause = before.match(/^[ \t]+@scope[ \t]+(.*)$/)?.[1];
-    const scopeTarget = scopeClause !== undefined && /^group[ \t]/.test(blockHeader(model, lineNumber)) ? scopeClause : undefined;
-    const memberTarget = before.match(/^target_(method|field)[ \t]+([\w$.]+)[ \t]+([\w$<>]*)$/)
-        ?? scopeTarget?.match(/^(method)[ \t]+([\w$.]+)[ \t]+([\w$<>]*)$/);
+    const memberTarget = before.match(/^target_(method|field)[ \t]+([\w$.]+)[ \t]+([\w$<>]*)$/);
     if (memberTarget) {
         const [, kind, owner, prefix] = memberTarget;
         const descriptor = kind === "method" ? "\\([^ \\t#]*\\)[^ \\t#]+" : "\\[*(?:[BCDFIJSZ]|L[\\w$/]+;)";
@@ -86,33 +84,14 @@ async function completeSymbols(model: editor.ITextModel, { lineNumber, column }:
         };
     }
 
-    const packageTarget = scopeTarget?.match(/^package[ \t]+([\w$.]*)$/)?.[1];
-    const classTarget = before.match(/^target_(?:method|field|annotation)[ \t]+([\w$.]*)$/)?.[1]
-        ?? scopeTarget?.match(/^(?:class|method)[ \t]+([\w$.]*)$/)?.[1];
+    const classTarget = before.match(/^target_(?:method|field|annotation)[ \t]+([\w$.]*)$/)?.[1];
     const groupToken = before.match(/^[ \t]+(?:[^"'#@]*[ \t(+*/%~&|^<>-])?([a-zA-Z_$][\w$.]*)$/)?.[1];
     const inGroup = groupToken !== undefined && /^group[ \t]/.test(blockHeader(model, lineNumber));
-    const prefix = inGroup ? groupToken : packageTarget ?? classTarget;
+    const prefix = inGroup ? groupToken : classTarget;
     if (prefix === undefined) return { suggestions: [] };
 
     const suffix = after.match(/^[\w$.]*/)?.[0] ?? "";
     const replacement = range(prefix, suffix);
-    const search = prefix.toLowerCase();
-    if (packageTarget !== undefined) {
-        const packages = new Set<string>();
-        for (const name of await symbols.classes()) {
-            const separator = name.lastIndexOf(".");
-            if (separator === -1) continue;
-            const packageName = name.slice(0, separator);
-            if (!packageName.toLowerCase().startsWith(search)) continue;
-            packages.add(packageName);
-            if (packages.size === MAX_NAME_SUGGESTIONS) break;
-        }
-        return {
-            suggestions: [...packages].map(name => ({ label: name, insertText: name, kind: Module, range: replacement })),
-            incomplete: true,
-        };
-    }
-
     const currentClass = symbols.currentClass();
     const classes = prefix ? await symbols.classes() : [];
     if (inGroup && prefix.includes(".")) {
@@ -134,6 +113,7 @@ async function completeSymbols(model: editor.ITextModel, { lineNumber, column }:
         }
     }
 
+    const search = prefix.toLowerCase();
     const names = new Set(currentClass ? [currentClass, ...classes] : classes);
     const suggestions: languages.CompletionItem[] = [];
     for (const name of names) {
@@ -149,7 +129,7 @@ async function completeSymbols(model: editor.ITextModel, { lineNumber, column }:
             kind: Class,
             range: replacement,
         });
-        if (suggestions.length === MAX_NAME_SUGGESTIONS) break;
+        if (suggestions.length === MAX_CLASS_SUGGESTIONS) break;
     }
     return { suggestions, incomplete: true };
 }

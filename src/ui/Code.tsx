@@ -42,6 +42,7 @@ import {
 import { bytecode } from '../logic/Settings';
 import { selectedFile, diffView, openTabs, selectedLines, initialSymbol, tabHistory, referencesQuery, mobileDrawerOpen } from '../logic/State';
 import { toClassFilePath, toClassName } from '../utils/Names';
+import { useT } from '../i18n/I18n';
 
 const JavadocCode = lazy(() => import('../javadoc/JavadocCode'));
 const IS_ANDROID_CHROME = /Android/.test(navigator.userAgent) && /Chrome/.test(navigator.userAgent);
@@ -57,6 +58,7 @@ const Code = () => {
     const darkMode = useObservable(isDarkMode);
     const decompiling = useObservable(isDecompiling);
     const selectedLine = useObservable(selectedLines);
+    const nextReference = useObservable(nextReferenceNavigation);
     const tokenJump = useObservable(pendingTokenJump);
     const javadocFile = useObservable(activeJavadocFile);
 
@@ -68,6 +70,7 @@ const Code = () => {
     const initialSymbolRef = useRef(initialSymbol);
 
     const [messageApi, contextHolder] = message.useMessage();
+    const t = useT();
 
     const [resetViewTrigger, setResetViewTrigger] = useState(false);
 
@@ -229,57 +232,37 @@ const Code = () => {
 
     // Scroll to a "Find All References" token
     useEffect(() => {
-        if (!codeEditor || decompileResult?.language !== "java") return;
+        if (editorRef.current && decompileResult) {
+            if (decompileResult.language !== "java") return;
 
-        let frame = 0;
-        let clearHighlight: (() => void) | undefined;
-        const navigation = nextReferenceNavigation.subscribe(reference => {
-            if (reference?.className !== decompileResult.className) return;
+            const editor = editorRef.current;
 
-            cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(() => {
+            const executeScroll = () => {
                 const nextJumpToken = getNextJumpToken(decompileResult);
                 const nextJumpLocation = nextJumpToken && getTokenLocation(decompileResult, nextJumpToken);
-                if (!nextJumpLocation) return;
 
-                clearHighlight?.();
-                const { line, column, length } = nextJumpLocation;
-                codeEditor.revealLinesInCenterIfOutsideViewport(line, line, editor.ScrollType.Immediate);
-                codeEditor.setSelection(new Range(line, column, line, column + length));
+                if (nextJumpLocation) {
+                    const { line, column, length } = nextJumpLocation;
+                    editor.revealLinesInCenterIfOutsideViewport(line, line);
+                    editor.setSelection(new Range(line, column, line, column + length));
 
-                lineHighlightRef.current?.clear();
-                const highlight = codeEditor.createDecorationsCollection([{
-                    range: new Range(line, 1, line, 1),
-                    options: {
-                        isWholeLine: true,
-                        className: 'highlighted-line fade-highlight',
-                        glyphMarginClassName: 'highlighted-line-glyph fade-highlight'
-                    }
-                }]);
+                    lineHighlightRef.current?.clear();
+                    lineHighlightRef.current = editor.createDecorationsCollection([{
+                        range: new Range(line, 1, line, 1),
+                        options: {
+                            isWholeLine: true,
+                            className: 'highlighted-line fade-highlight',
+                            glyphMarginClassName: 'highlighted-line-glyph fade-highlight'
+                        }
+                    }]);
+                }
+            };
 
-                const timeout = window.setTimeout(() => clearHighlight?.(), 2000);
-                const mouseDown = codeEditor.onMouseDown(() => clearHighlight?.());
-                const scroll = codeEditor.onDidScrollChange(({ scrollTopChanged }) => {
-                    if (scrollTopChanged && !codeEditor.getVisibleRanges().some(range => range.startLineNumber <= line && line <= range.endLineNumber)) {
-                        clearHighlight?.();
-                    }
-                });
-                clearHighlight = () => {
-                    window.clearTimeout(timeout);
-                    mouseDown.dispose();
-                    scroll.dispose();
-                    highlight.clear();
-                    clearHighlight = undefined;
-                };
+            requestAnimationFrame(() => {
+                executeScroll();
             });
-        });
-
-        return () => {
-            navigation.unsubscribe();
-            cancelAnimationFrame(frame);
-            clearHighlight?.();
-        };
-    }, [codeEditor, decompileResult]);
+        }
+    }, [decompileResult, nextReference]);
 
     // Subscribe to tab changes and store model & viewstate of previously opened tab
     useEffect(() => {
@@ -423,7 +406,7 @@ const Code = () => {
             indicator={<LoadingOutlined spin />}
             size={"large"}
             spinning={!!decompiling}
-            description="Decompiling..."
+            description={t('Decompiling...')}
             styles={{
                 root: {
                     height: '100%',

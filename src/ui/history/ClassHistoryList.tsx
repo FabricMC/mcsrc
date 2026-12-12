@@ -6,13 +6,7 @@ import { classHistoryBounds, compareClassFingerprints, type ClassHistoryEntry } 
 import { createClassHistoryLoader } from '../../logic/ClassHistoryLoader';
 import type { VersionListEntry } from '../../logic/MinecraftApi';
 import type { ClassName } from '../../utils/Names';
-
-const changeLabels = {
-    changed: 'Changed',
-    unchanged: 'Unchanged',
-    added: 'Added',
-    removed: 'Removed',
-};
+import { useT } from '../../i18n/I18n';
 
 interface ScrollAnchor {
     version: string;
@@ -41,6 +35,13 @@ export function ClassHistoryList({ versions, className, currentVersion, onSelect
     active: boolean;
     disabled?: boolean;
 }) {
+    const t = useT();
+    const changeLabels = {
+        changed: t('Changed'),
+        unchanged: t('Unchanged'),
+        added: t('Added'),
+        removed: t('Removed'),
+    };
     const { token } = theme.useToken();
     const [entries, setEntries] = useState<ClassHistoryEntry[]>(() => versions.map(version => ({ version: version.id, status: 'queued' })));
     const listRef = useRef<HTMLDivElement>(null);
@@ -117,14 +118,14 @@ export function ClassHistoryList({ versions, className, currentVersion, onSelect
             ? compareClassFingerprints(entry.fingerprint, older.fingerprint) : undefined;
         const color = change ? colors[change] : token.colorTextTertiary;
         const isBoundary = change === 'added' || change === 'removed';
-        let status = entry.fingerprint === null ? 'Not present' : '';
+        let status = entry.fingerprint === null ? t('Not present') : '';
         if (change) status = changeLabels[change];
-        if (entry.status === 'error') status = 'Failed to load';
+        if (entry.status === 'error') status = t('Failed to load');
         let label = entry.version;
         if (isCurrent) {
-            label = `${entry.version}, current version`;
+            label = t('{0}, current version', entry.version);
         } else if (!disabled) {
-            label = `Compare ${currentVersion} with ${entry.version}`;
+            label = t('Compare {0} with {1}', currentVersion, entry.version);
         }
 
         return {
@@ -146,7 +147,7 @@ export function ClassHistoryList({ versions, className, currentVersion, onSelect
                         {entry.version}
                     </Typography.Text>
                     <Typography.Text style={{ color, flexShrink: 0 }}>
-                        {entry.status === 'checking' ? <LoadingOutlined spin aria-label="Loading" /> : status}
+                        {entry.status === 'checking' ? <LoadingOutlined spin aria-label={t('Loading')} /> : status}
                     </Typography.Text>
                 </Flex>
             </Button>,
@@ -167,7 +168,7 @@ export function ClassHistoryList({ versions, className, currentVersion, onSelect
             itemRail: { top: 19, bottom: -11 },
             itemSection: { flex: 1, minWidth: 0 },
             itemContent: { paddingBottom: 0 },
-        }} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No versions" />}
+        }} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('No versions')} />}
     </div>;
 }
 

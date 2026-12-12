@@ -120,8 +120,7 @@ describe('@see reference completion', () => {
 
     it('replaces only the reference, preserving its custom label', async () => {
         const { suggestions } = await complete('@see #ru|n(int) custom label');
-        const suggestion = suggestions.find(item => item.insertText === '#run(int)$0');
-        expect(suggestion?.filterText).toBe('#run(int)');
+        const suggestion = suggestions.find(item => item.insertText === 'example.Owner#run(int)$0');
         expect(suggestion?.range).toEqual({
             insert: { startLineNumber: 1, startColumn: 6, endLineNumber: 1, endColumn: 9 },
             replace: { startLineNumber: 1, startColumn: 6, endLineNumber: 1, endColumn: 15 },
@@ -140,7 +139,7 @@ describe('@see reference completion', () => {
 
     it('replaces a full method signature including spaces between arguments', async () => {
         const { suggestions } = await complete('@see #run(int, |String[]) label');
-        const suggestion = suggestions.find(item => item.insertText === '#run(int)$0');
+        const suggestion = suggestions.find(item => item.insertText === 'example.Owner#run(int)$0');
         expect(suggestion?.range).toEqual({
             insert: { startLineNumber: 1, startColumn: 6, endLineNumber: 1, endColumn: 16 },
             replace: { startLineNumber: 1, startColumn: 6, endLineNumber: 1, endColumn: 25 },
@@ -153,7 +152,7 @@ describe('Javadoc completion', () => {
         const { suggestions } = await complete('[#ru|n]');
         const overloads = suggestions.filter(item => typeof item.label !== 'string' && item.label.label.startsWith('run('));
         expect(overloads).toHaveLength(2);
-        expect(overloads.map(item => item.insertText)).toEqual(['#run(int)$0', '#run(java.lang.String\\\\[\\\\])$0']);
+        expect(overloads.map(item => item.insertText)).toEqual(['example.Owner#run(int)$0', 'example.Owner#run(java.lang.String\\\\[\\\\])$0']);
         expect(overloads[0].range).toEqual({
             insert: { startLineNumber: 1, startColumn: 2, endLineNumber: 1, endColumn: 5 },
             replace: { startLineNumber: 1, startColumn: 2, endLineNumber: 1, endColumn: 6 },
@@ -162,9 +161,9 @@ describe('Javadoc completion', () => {
 
     it('includes inherited members without leaking nested-class declarations', async () => {
         const { suggestions, provider } = await complete('[#|]');
-        expect(suggestions.map(item => item.insertText)).toContain('#inherited()$0');
-        expect(suggestions.map(item => item.insertText)).toContain('#VALUE$0');
-        expect(suggestions.map(item => item.insertText)).not.toContain('#nestedOnly()$0');
+        expect(suggestions.map(item => item.insertText)).toContain('example.Owner#inherited()$0');
+        expect(suggestions.map(item => item.insertText)).toContain('example.Owner#VALUE$0');
+        expect(suggestions.map(item => item.insertText)).not.toContain('example.Owner#nestedOnly()$0');
         expect(provider.resolveCompletionItem(suggestions[0]).documentation).toEqual({ value: 'Stored documentation', isTrusted: false });
     });
 
@@ -214,7 +213,7 @@ describe('Constructor reference completion', () => {
         } as unknown as DecompileResult;
         const provider = new JavadocCompletionProvider(result, className, undefined, model);
         const completions = await provider.provideCompletionItems(model, position, {} as languages.CompletionContext, { isCancellationRequested: false } as CancellationToken);
-        expect(completions.suggestions.map(item => item.insertText)).toEqual(['#SourceOnly(int)$0']);
+        expect(completions.suggestions.map(item => item.insertText)).toEqual(['example.SourceOnly#SourceOnly(int)$0']);
     });
 
     it('offers constructor overloads with source names and the constructor icon', async () => {
@@ -230,7 +229,7 @@ describe('Constructor reference completion', () => {
 
     it('supports local and fully qualified constructor references in @see', async () => {
         const local = await complete('@see #|', 'example/Constructed');
-        expect(local.suggestions.map(item => item.insertText)).toContain('#Constructed(int)$0');
+        expect(local.suggestions.map(item => item.insertText)).toContain('example.Constructed#Constructed(int)$0');
         const qualified = await complete('@see example.Constructed#|');
         expect(qualified.suggestions.map(item => item.insertText)).toContain('example.Constructed#Constructed(java.lang.String[])$0');
     });

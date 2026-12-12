@@ -9,6 +9,7 @@ import { toClassFilePath, type ClassName } from '../../utils/Names';
 import { ClassHistoryList } from './ClassHistoryList';
 import { activeJavadocFile } from '../../javadoc/Javadoc';
 import { useObservable } from '../../utils/UseObservable';
+import { useT } from '../../i18n/I18n';
 
 export interface HistoryChooser {
     className: ClassName;
@@ -19,6 +20,7 @@ export interface HistoryChooser {
 }
 
 export function ClassHistoryPopup({ chooser, onClose }: { chooser: HistoryChooser; onClose: () => void }) {
+    const t = useT();
     const javadocMode = useObservable(activeJavadocFile) !== null;
     // Popup motion changes row coordinates without triggering a resize.
     const [ready, setReady] = useState(false);
@@ -50,10 +52,10 @@ export function ClassHistoryPopup({ chooser, onClose }: { chooser: HistoryChoose
         onOpenChange={open => {
             if (!open) onClose();
         }}
-        content={<Flex vertical gap={4} style={{ width: 'min(360px, calc(100vw - 48px))' }} role="dialog" aria-label="Class history">
+        content={<Flex vertical gap={4} style={{ width: 'min(360px, calc(100vw - 48px))' }} role="dialog" aria-label={t('Class history')}>
             <Flex align="center" justify="space-between">
-                <Typography.Text strong>Class history</Typography.Text>
-                <Button size="small" type="text" icon={<CloseOutlined />} onClick={onClose} aria-label="Close class history" />
+                <Typography.Text strong>{t('Class history')}</Typography.Text>
+                <Button size="small" type="text" icon={<CloseOutlined />} onClick={onClose} aria-label={t('Close class history')} />
             </Flex>
             <ClassHistoryList versions={chooser.versions} className={chooser.className}
                 currentVersion={chooser.currentVersion} onSelect={compareVersion} active={ready} disabled={javadocMode} />
