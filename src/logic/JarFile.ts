@@ -1,20 +1,21 @@
-import { combineLatest, debounceTime, distinctUntilChanged, map, Observable, switchMap } from 'rxjs';
-import { minecraftJar } from './MinecraftApi';
+import { catchError, combineLatest, debounceTime, distinctUntilChanged, from, map, Observable, of, shareReplay, startWith, switchMap } from 'rxjs';
 import { performSearch } from './Search';
 import { searchQuery, searchType } from './State';
 import { isClassFilePath, type ClassFilePath } from '../utils/Names';
 import { jarIndex } from '../workers/jar-index/client';
 import type { Field, Method } from '../workers/jar-index/types';
 
-export const fileList = minecraftJar.pipe(
-    distinctUntilChanged(),
-    map(jar => Object.keys(jar.jar.entries))
+export const jarClasses = jarIndex.pipe(
+    map(index => {
+        const classes = Object.keys(index.minecraftJar.jar.entries)
+            .filter((file): file is ClassFilePath => isClassFilePath(file) && !file.includes('$'));
+        return { index, classes, paths: new Set(classes) };
+    }),
+    shareReplay({ bufferSize: 1, refCount: true })
 );
 
-// File list that only contains outer class files
-export const classesList = fileList.pipe(
-    map(files => files.filter((file): file is ClassFilePath => isClassFilePath(file) && !file.includes('$')))
-);
+export const classesList = jarClasses.pipe(map(jar => jar.classes));
+export const classPaths = jarClasses.pipe(map(jar => jar.paths));
 
 const debouncedSearchQuery: Observable<string> = searchQuery.pipe(
     debounceTime(200),
@@ -30,24 +31,31 @@ function memberSearchText(member: Method | Field): string {
     return member.split(":")[1] || member;
 }
 
-export const searchResults: Observable<SearchResult[]> = combineLatest([classesList, jarIndex, debouncedSearchQuery, searchType]).pipe(
-    switchMap(async ([classes, index, query, type]) => {
+const memberData = jarIndex.pipe(
+    switchMap(index => from(index.getMemberData()).pipe(
+        startWith([]),
+        catchError(error => {
+            console.error("Failed to load searchable members", error);
+            return of([]);
+        })
+    ))
+);
+
+export const searchResults: Observable<SearchResult[]> = searchType.pipe(
+    distinctUntilChanged(),
+    switchMap(type => {
         if (type === "classes") {
-            return performSearch(query, classes).map(value => ({ type, value }));
+            return combineLatest([classesList, debouncedSearchQuery]).pipe(
+                map(([classes, query]) => performSearch(query, classes).map(value => ({ type, value })))
+            );
         }
 
-        const memberData = await index.getMemberData();
-        if (type === "methods") {
-            const members = memberData.flatMap(data => data.methods)
-                .filter((member): member is Method => member.length > 0);
-
-            return performSearch(query, members, memberSearchText).map(value => ({ type, value }));
-        }
-
-        const members = memberData.flatMap(data => data.fields)
-            .filter((member): member is Field => member.length > 0);
-
-        return performSearch(query, members, memberSearchText).map(value => ({ type, value }));
+        const members = memberData.pipe(
+            map(classes => classes.flatMap(data => data[type]).filter(member => member.length > 0))
+        );
+        return combineLatest([members, debouncedSearchQuery]).pipe(
+            map(([members, query]) => performSearch(query, members, memberSearchText).map(value => ({ type, value })))
+        );
     })
 );
 

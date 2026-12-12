@@ -15,11 +15,11 @@ const symbolType = "mcsrcSymbolType";
 export function installCodeActions(
     codeEditor: editor.IStandaloneCodeEditor,
     result: DecompileResult | undefined,
-    classes: ClassFilePath[] | undefined,
+    classes: ReadonlySet<ClassFilePath> | undefined,
     messageApi: MessageApi
 ) {
     const context = codeEditor.createContextKey<string>(symbolType, "");
-    const getToken = () => findTokenAtPosition(codeEditor, result, classes);
+    const getToken = () => classes && findTokenAtPosition(codeEditor, result, codeEditor.getPosition(), classes);
 
     function getSymbol(): JavaSymbol | undefined {
         const token = getToken();

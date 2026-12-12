@@ -1,5 +1,5 @@
 import { Tree, type TreeDataNode } from "antd";
-import { useCallback, useEffect, useRef, type Key } from "react";
+import { useCallback, useEffect, useMemo, useRef, type Key } from "react";
 import { ClassNode } from "../../logic/Inheritance";
 import { InheritanceViewTab, openCodeTab } from "../../logic/tabs";
 import { ClassDataIcon } from "../intellij-icons";
@@ -78,17 +78,7 @@ function buildTreeData(root: ClassNode, selectedName: string): { nodes: TreeData
 }
 
 const InheritanceTree = ({ tab, data }: { tab: InheritanceViewTab, data: ClassNode; }) => {
-    if (!tab.innerTabs.tree.initialized && data) {
-        const { nodes, expanded } = buildTreeData(data.getRoot(), data.name);
-
-        tab.innerTabs.tree.nodes = nodes;
-        tab.innerTabs.tree.expanded = expanded;
-        tab.innerTabs.tree.initialized = true;
-    }
-
-    const nodes = tab.innerTabs.tree.nodes;
-
-    const expanded = tab.innerTabs.tree.expanded;
+    const { nodes, expanded } = useMemo(() => buildTreeData(data.getRoot(), data.name), [data]);
 
     const onSelect = useCallback((selectedKeys: Key[]) => {
         const selected = selectedKeys[0];
@@ -100,18 +90,17 @@ const InheritanceTree = ({ tab, data }: { tab: InheritanceViewTab, data: ClassNo
     const scrollRef = useRef<HTMLDivElement>(null);
     useEffect(() => {
         if (!scrollRef.current) return;
-        if (tab.innerTabs.active !== "tree") return;
-        scrollRef.current.scrollTop = tab.innerTabs.tree.scrollTop;
-        // oxlint-disable-next-line eslint-plugin-react-hooks/exhaustive-deps
-    }, []);
+        if (tab.activeView !== "tree") return;
+        scrollRef.current.scrollTop = tab.scrollTop;
+    }, [tab]);
 
     return (
         <div
             ref={scrollRef}
             style={{ height: "100%", overflow: "auto" }}
             onScroll={(e) => {
-                if (tab.innerTabs.active !== "tree") return;
-                tab.innerTabs.tree.scrollTop = e.currentTarget.scrollTop;
+                if (tab.activeView !== "tree") return;
+                tab.scrollTop = e.currentTarget.scrollTop;
             }}
         >
             <Tree
@@ -127,11 +116,10 @@ const InheritanceTree = ({ tab, data }: { tab: InheritanceViewTab, data: ClassNo
                         alignItems: "center"
                     }
                 }}
-                key={data?.name ?? "inheritance-tree"}
                 treeData={nodes}
-                selectedKeys={data ? [data.name] : []}
-                defaultExpandedKeys={expanded}
-                onExpand={(expanded) => tab.innerTabs.tree.expanded = expanded}
+                selectedKeys={[data.name]}
+                defaultExpandedKeys={tab.expanded ?? expanded}
+                onExpand={(expanded) => tab.expanded = expanded}
                 showLine
                 showIcon
                 onSelect={onSelect}

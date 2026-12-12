@@ -3,7 +3,7 @@ import { editor, type IMarkdownString, type IPosition, Range } from "monaco-edit
 import { type Token } from '../logic/Tokens';
 import { findTokenAtPosition } from './CodeUtils';
 import type { DecompileResult } from "../workers/decompile/types";
-import { dottedClassNameFromClassName, type ClassFilePath } from "../utils/Names";
+import { dottedClassNameFromClassName } from "../utils/Names";
 
 interface IntegerLiteral {
     value: number;
@@ -78,12 +78,11 @@ function formatColorPreview(rgba: { r: number; g: number; b: number; a: number; 
 
 export function createHoverProvider(
     editorRef: { current: editor.ICodeEditor | null },
-    decompileResultRef: { current: DecompileResult | undefined },
-    classListRef: { current: ClassFilePath[] | undefined }
+    decompileResultRef: { current: DecompileResult | undefined }
 ) {
     return {
         provideHover(model: editor.ITextModel, position: IPosition) {
-            const token = findTokenAtPosition(editorRef.current!, decompileResultRef.current, classListRef.current, position, false);
+            const token = findTokenAtPosition(editorRef.current!, decompileResultRef.current, position);
 
             // Check for tokens first (classes, methods, fields, etc.)
             if (token) {

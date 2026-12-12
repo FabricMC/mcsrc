@@ -1,7 +1,7 @@
 import type { ClassData } from '../workers/jar-index/client';
 import type { Field, MemberData, Method } from '../workers/jar-index/types';
 import type { ClassName } from '../utils/Names';
-import type { Token } from './Tokens';
+import type { MemberToken, Token } from './Tokens';
 import { isAbstract, isInterface, isRecord } from '../utils/Classfile';
 
 const PRIVATE = 0x0002;
@@ -33,6 +33,7 @@ interface MethodDeclaration extends HierarchyTarget {
 
 export class HierarchyNavigation {
     private readonly classes: Map<ClassName, ClassData>;
+    private readonly classOrder = new Map<ClassName, number>();
     private readonly children = new Map<ClassName, ClassName[]>();
     private readonly methods = new Map<ClassName, MethodDeclaration[]>();
     private readonly fields: Map<ClassName, Set<Field>>;
@@ -46,6 +47,7 @@ export class HierarchyNavigation {
         // Every declared method has access flags, including private and static methods.
         this.methodAccess = new Map(members.map(data => [data.className, data.methodAccess]));
         for (const data of classes) {
+            this.classOrder.set(data.className, this.classOrder.size);
             for (const parent of this.parentNames(data.className)) {
                 const children = this.children.get(parent) ?? [];
                 children.push(data.className);
@@ -100,16 +102,20 @@ export class HierarchyNavigation {
         return ancestors;
     }
 
-    private descendantNames(className: ClassName): Set<ClassName> {
-        const descendants = new Set<ClassName>();
-        const pending = [...this.children.get(className) ?? []];
-        while (pending.length > 0) {
-            const child = pending.pop()!;
-            if (child === className || descendants.has(child)) continue;
-            descendants.add(child);
-            pending.push(...this.children.get(child) ?? []);
+    private descendantsIncluding(roots: Iterable<ClassName>): Set<ClassName> {
+        const owners = new Set(roots);
+        // Set iteration visits newly added descendants once, even for diamonds and cycles.
+        for (const owner of owners) {
+            for (const child of this.children.get(owner) ?? []) {
+                owners.add(child);
+            }
         }
-        return descendants;
+        return owners;
+    }
+
+    private referenceOwners(roots: ClassName[]): ClassName[] {
+        const owners = this.descendantsIncluding(roots);
+        return [...owners].sort((a, b) => this.classOrder.get(a)! - this.classOrder.get(b)!);
     }
 
     private overrides(child: MethodDeclaration, parent: MethodDeclaration): boolean {
@@ -151,17 +157,37 @@ export class HierarchyNavigation {
         return this.classes.get(className);
     }
 
+    findDeclaration({ className, name, descriptor, type }: MemberToken): ClassName {
+        const visited = new Set<ClassName>();
+        const pending = [className];
+        while (pending.length > 0) {
+            const owner = pending.pop()!;
+            if (visited.has(owner)) continue;
+            visited.add(owner);
+
+            const key: Method | Field = `${owner}:${name}:${descriptor}`;
+            const declared = type === 'method'
+                ? this.methodAccess.get(owner)?.[key] !== undefined
+                : this.fields.get(owner)?.has(key);
+            if (declared) return owner;
+
+            // Search the superclass before interfaces, in declaration order.
+            pending.push(...this.parentNames(owner).reverse());
+        }
+        return className;
+    }
+
     recordAccessor(className: ClassName, name: string, descriptor: string): Method | undefined {
         if (!isRecord(this.classes.get(className)?.accessFlags ?? 0)) return undefined;
         const accessor: Method = `${className}:${name}:()${descriptor}`;
         return this.methodAccess.get(className)?.[accessor] !== undefined ? accessor : undefined;
     }
 
-    private resolveField(className: ClassName, name: string, descriptor: string, visited = new Set<ClassName>()): Field | undefined {
+    private resolveField(className: ClassName, name: string, descriptor: string, visited = new Set<ClassName>()): ClassName | undefined {
         if (visited.has(className)) return undefined;
         visited.add(className);
         const key: Field = `${className}:${name}:${descriptor}`;
-        if (this.fields.get(className)?.has(key)) return key;
+        if (this.fields.get(className)?.has(key)) return className;
         const data = this.classes.get(className);
         if (!data) return undefined;
         // JVM field resolution searches interfaces before the superclass.
@@ -178,7 +204,7 @@ export class HierarchyNavigation {
         const declaration = this.resolveField(className, name, descriptor);
         if (!declaration) return [requested];
         const keys = new Set<Field>([requested]);
-        for (const owner of this.classes.keys()) {
+        for (const owner of this.referenceOwners([declaration])) {
             if (this.resolveField(owner, name, descriptor) === declaration) {
                 keys.add(`${owner}:${name}:${descriptor}`);
             }
@@ -234,7 +260,7 @@ export class HierarchyNavigation {
         });
         const descriptors = new Set(variants.map(method => method.descriptor));
         // Bytecode calls can name an inheriting class rather than the declaring class.
-        for (const owner of this.classes.keys()) {
+        for (const owner of this.referenceOwners(variants.map(method => method.className))) {
             for (const descriptor of descriptors) {
                 const resolved = this.resolveMethod(owner, name, descriptor);
                 const visible = resolved && this.visibleMethod(resolved);
@@ -279,9 +305,11 @@ export class HierarchyNavigation {
     relations(token: Token): HierarchyRelations {
         if (!token.declaration) return { parents: [], children: [] };
         if (token.type === 'class') {
+            const descendants = this.descendantsIncluding([token.className]);
+            descendants.delete(token.className);
             return {
                 parents: this.uniqueTargets([...this.ancestorNames(token.className)].map(className => ({ className, type: 'class' }))),
-                children: this.uniqueTargets([...this.descendantNames(token.className)].map(className => ({ className, type: 'class' }))),
+                children: this.uniqueTargets([...descendants].map(className => ({ className, type: 'class' }))),
             };
         }
         if (token.type !== 'method') return { parents: [], children: [] };

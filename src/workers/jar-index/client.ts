@@ -1,7 +1,11 @@
 import * as Comlink from "comlink";
-import { BehaviorSubject, distinctUntilChanged, map, shareReplay } from "rxjs";
+import {
+    BehaviorSubject, debounceTime, defer, distinctUntilChanged, filter, firstValueFrom,
+    from, Observable, of, shareReplay, startWith, switchMap
+} from "rxjs";
+import { isDecompiling } from "../../logic/Decompiler";
 import { minecraftJar, type MinecraftJar } from "../../logic/MinecraftApi";
-import type {ClassDataString, JarIndexer, MemberData, ReferenceKey, ReferenceString} from "./types";
+import type { ClassDataString, JarIndexer, MemberData, ReferenceKey } from "./types";
 import Dexie, { type EntityTable } from "dexie";
 import { isClassFilePath, toClassName, type ClassFilePath, type ClassName } from "../../utils/Names";
 
@@ -23,25 +27,17 @@ export function parseClassData(data: ClassDataString): ClassData {
     };
 }
 
-// Percent complete is total >= 0
-export const indexProgress = new BehaviorSubject<number>(-1);
-
-let currentJarIndex: JarIndex | null = null;
-
 export const jarIndex = minecraftJar.pipe(
     distinctUntilChanged(),
-    map(jar => {
-        // Clean up the previous JarIndex instance
-        if (currentJarIndex) {
-            currentJarIndex.destroy();
-        }
-
-        const newIndex = new JarIndex(jar);
-        currentJarIndex = newIndex;
-        return newIndex;
-    }),
+    switchMap(jar => new Observable<JarIndex>(subscriber => {
+        const index = new JarIndex(jar);
+        subscriber.next(index);
+        return () => index.destroy();
+    })),
     shareReplay({ bufferSize: 1, refCount: false })
 );
+
+export const indexProgress = jarIndex.pipe(switchMap(index => index.progress));
 
 interface JarClassData {
     name: string,
@@ -57,37 +53,44 @@ db.version(1).stores({
 
 // Number of classes to send to each worker in a single batch
 const batchSize = 25;
+const decompilerIdle = isDecompiling.pipe(filter(active => !active));
 
 export class JarIndex {
     readonly minecraftJar: MinecraftJar;
+    readonly progress = new BehaviorSubject(-1);
+    private destroyed = false;
 
-    private _workers: ReturnType<typeof createWrorker>[] | undefined;
+    private _workers: ReturnType<typeof createWorker>[] | undefined;
     private get workers() {
+        if (this.destroyed) throw new DOMException("JAR index was destroyed", "AbortError");
         if (this._workers) return this._workers;
         const threads = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 4) - 1));
-        this._workers = Array.from({ length: threads }, () => createWrorker());
+        this._workers = Array.from({ length: threads }, () => createWorker());
         console.log(`Created JarIndex with ${threads} workers`);
         return this._workers;
     }
 
     private indexPromise: Promise<void> | null = null;
     private memberDataPromise: Promise<MemberData[]> | null = null;
-    private classDataPromise: Promise<ClassData[]> | null = null;
 
     constructor(minecraftJar: MinecraftJar) {
         this.minecraftJar = minecraftJar;
     }
 
     destroy(): void {
-        if (this._workers) {
-            for (const worker of this._workers) {
-                worker.w.terminate();
-            }
-            delete this._workers;
-        }
+        this.destroyed = true;
+        this.stopWorkers();
+        this.progress.complete();
         this.memberDataPromise = null;
-        this.classDataPromise = null;
         this.indexPromise = null;
+    }
+
+    private stopWorkers() {
+        for (const worker of this._workers ?? []) {
+            worker.w.terminate();
+        }
+        this._workers = undefined;
+        this.progress.next(-1);
     }
 
     private async indexJar(): Promise<void> {
@@ -99,70 +102,65 @@ export class JarIndex {
 
     private async performIndexing(): Promise<void> {
         try {
+            // Let all JAR subscribers start their work before checking the decompiler.
+            await firstValueFrom(isDecompiling.pipe(debounceTime(0), filter(active => !active)));
+
             const startTime = performance.now();
+            const workers = this.workers;
 
-            indexProgress.next(0);
-            console.log(`Indexing minecraft jar using ${this.workers.length} workers`);
-
-            // Initialize all workers in parallel
-            await Promise.all(this.workers.map(worker => worker.c.setJar(this.minecraftJar.version, this.minecraftJar.blob)));
+            this.progress.next(0);
+            console.log(`Indexing minecraft jar using ${workers.length} workers`);
 
             const jar = this.minecraftJar.jar;
             const classNames = Object.keys(jar.entries)
                 .filter(isClassFilePath);
 
-            let promises: Promise<number>[] = [];
-
             let nextClass = 0;
             let completed = 0;
 
-            for (let i = 0; i < this.workers.length; i++) {
-                const worker = this.workers[i];
-
-                promises.push((async () => {
-                    while (true) {
-                        const batch = classNames.slice(nextClass, nextClass + batchSize);
-                        nextClass += batch.length;
-
-                        if (batch.length === 0) {
-                            const indexed = await worker.c.getReferenceSize();
-                            return indexed;
-                        }
-
-                        await worker.c.indexBatch(batch);
-                        completed += batch.length;
-
-                        indexProgress.next(Math.round((completed / classNames.length) * 100));
+            const promises = workers.map(async worker => {
+                await worker.c.setJar(this.minecraftJar.version, this.minecraftJar.blob);
+                while (true) {
+                    await firstValueFrom(decompilerIdle);
+                    if (this._workers !== workers) {
+                        throw new DOMException("JAR indexing cancelled", "AbortError");
                     }
-                })());
-            }
+                    if (nextClass >= classNames.length) break;
+
+                    const batch = classNames.slice(nextClass, nextClass + batchSize);
+                    nextClass += batch.length;
+                    await worker.c.indexBatch(batch);
+                    completed += batch.length;
+                    const percent = Math.max(1, Math.floor(completed * 100 / classNames.length));
+                    if (percent !== this.progress.value) {
+                        this.progress.next(percent);
+                    }
+                }
+                return worker.c.getReferenceSize();
+            });
 
             const indexedCounts = await Promise.all(promises);
+            await Promise.all(this.workers.map(worker => worker.c.setJar("", null)));
             const totalIndexed = indexedCounts.reduce((sum, count) => sum + count, 0);
 
             const endTime = performance.now();
             const duration = ((endTime - startTime) / 1000).toFixed(2);
             console.log(`Indexing completed in ${duration} seconds. Total indexed: ${totalIndexed}`);
-            indexProgress.next(-1);
+            this.progress.next(-1);
         } catch (error) {
-            // Reset promise on error so indexing can be retried
+            this.stopWorkers();
             this.indexPromise = null;
             throw error;
-        } finally {
-            await Promise.all(this.workers.map(worker => worker.c.setJar("", null)));
         }
     }
 
-    async getReference(key: ReferenceKey): Promise<ReferenceString[]> {
+    async getReferences(keys: ReferenceKey[]) {
         await this.indexJar();
-
-        let results: Promise<ReferenceString[]>[] = [];
-
-        for (const worker of this.workers) {
-            results.push(worker.c.getReference(key));
-        }
-
-        return Promise.all(results).then(arrays => arrays.flat());
+        const batches = await Promise.all(this.workers.map(worker => worker.c.getReferences(keys)));
+        return keys.map((key, position) => ({
+            key,
+            references: batches.flatMap(batch => batch[position])
+        }));
     }
 
     getMemberData(): Promise<MemberData[]> {
@@ -178,26 +176,27 @@ export class JarIndex {
     private async loadMemberData(): Promise<MemberData[]> {
         await this.indexJar();
         // Cache both exports on the page before releasing the worker declarations.
-        await this.getClassData();
-        const members = (await Promise.all(this.workers.map(worker => worker.c.getMemberData()))).flat();
+        const [members] = await Promise.all([
+            Promise.all(this.workers.map(worker => worker.c.getMemberData())),
+            this.getClassData(),
+        ]);
         await Promise.all(this.workers.map(worker => worker.c.clearDeclarations()));
-        return members;
+        return members.flat();
     }
 
+    // Emit null only on a cache miss so the file tree can render while indexing.
+    readonly classData = defer(() => db.classData.get(this.minecraftJar.jar.name)).pipe(
+        switchMap(cached => cached
+            ? of(cached.classes)
+            : from(this.loadClassData()).pipe(startWith(null))),
+        shareReplay({ bufferSize: 1, refCount: false })
+    );
+
     getClassData(): Promise<ClassData[]> {
-        if (!this.classDataPromise) {
-            this.classDataPromise = this.loadClassData().catch(error => {
-                this.classDataPromise = null;
-                throw error;
-            });
-        }
-        return this.classDataPromise;
+        return firstValueFrom(this.classData.pipe(filter(data => data !== null)));
     }
 
     private async loadClassData(): Promise<ClassData[]> {
-        const dbResult = await db.classData.get(this.minecraftJar.jar.name);
-        if (dbResult) return dbResult.classes;
-
         await this.indexJar();
         const raw = (await Promise.all(this.workers.map(worker => worker.c.getClassData()))).flat();
         const classes = raw.map(parseClassData);
@@ -207,17 +206,17 @@ export class JarIndex {
 
 }
 
-let bytecodeWorker: ReturnType<typeof createWrorker> | null = null;
+let bytecodeWorker: ReturnType<typeof createWorker> | null = null;
 
 export async function getBytecode(classData: ArrayBufferLike[]): Promise<string> {
     if (!bytecodeWorker) {
-        bytecodeWorker = createWrorker();
+        bytecodeWorker = createWorker();
     }
 
     return bytecodeWorker.c.getBytecode(classData);
 }
 
-function createWrorker() {
+function createWorker() {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module", name: "jar-indexer" });
     return {
         c: Comlink.wrap<JarIndexer>(worker),

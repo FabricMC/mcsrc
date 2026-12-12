@@ -6,6 +6,17 @@ test.describe('Version Switching', () => {
         await setupTest(page);
     });
 
+    test('can switch versions after a failed download', async ({ page }) => {
+        await page.route('**/dummy2.jar', route => route.fulfill({ status: 503 }));
+        await page.goto('/2/26.1-mock-1/net/minecraft/ChatFormatting');
+        await waitForDecompiledContent(page, 'enum ChatFormatting');
+
+        await selectMinecraftVersion(page, '26.1-mock-2');
+        await expect(page.getByText('Failed to load Minecraft 26.1-mock-2. Please try again.')).toBeVisible();
+        await selectMinecraftVersion(page, '26.1-mock-3');
+        await expect(page.getByText('NavigationChild', { exact: true })).toBeVisible();
+    });
+
     test('Switches between Minecraft versions', async ({ page }) => {
         await page.goto('/');
         await page.getByText('ChatFormatting', { exact: true }).click();

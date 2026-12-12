@@ -10,16 +10,30 @@ import { formatDescriptor, simpleTypeName } from "../utils/JavaDescriptors";
 import { hierarchyNavigation } from './Inheritance';
 import { includeMethodHierarchy } from './Settings';
 
-export const methodReferenceKeys = referencesQuery.pipe(
-    switchMap(query => {
-        if (!query || getQueryType(query) !== 'method') return of<ReferenceKey[]>([]);
+const referenceSearch = combineLatest([jarIndex, referencesQuery]).pipe(
+    switchMap(([index, query]) => {
+        if (!query) return of(null);
+        const type = getQueryType(query);
+        const [owner, name, descriptor] = query.split(':');
+        const className = toClassName(owner);
         return hierarchyNavigation.pipe(map(navigation => {
-            if (!navigation) return [];
-            const [owner, name, descriptor] = query.split(':');
-            return navigation.index.methodHierarchy(toClassName(owner), name, descriptor);
+            const hierarchy = navigation?.jarName === index.minecraftJar.jar.name ? navigation.index : undefined;
+            let keys: ReferenceKey[] = [query];
+            if (type === 'method') {
+                keys = hierarchy?.methodHierarchy(className, name, descriptor) ?? [];
+            } else if (type === 'field' && hierarchy) {
+                keys = hierarchy.fieldReferenceKeys(className, name, descriptor);
+                const accessor = hierarchy.recordAccessor(className, name, descriptor);
+                if (accessor) keys.push(accessor);
+            }
+            return { index, query, type, keys };
         }));
     }),
     shareReplay({ bufferSize: 1, refCount: true }),
+);
+
+export const methodReferenceKeys = referenceSearch.pipe(
+    map(search => search?.type === 'method' ? search.keys : [])
 );
 
 export interface ReferenceMatch {
@@ -27,46 +41,36 @@ export interface ReferenceMatch {
     queries: ReferenceKey[];
 }
 
-export const referenceResults = jarIndex.pipe(
-    switchMap(index => referencesQuery.pipe(
-        switchMap(query => {
-            if (!query) return of<ReferenceMatch[]>([]);
-            return combineLatest([includeMethodHierarchy.observable, hierarchyNavigation]).pipe(
-                map(([includeHierarchy, navigation]): ReferenceKey[] => {
-                    if (getQueryType(query) === 'field' && navigation?.jarName === index.minecraftJar.jar.name) {
-                        const [owner, name, descriptor] = query.split(':');
-                        const keys = navigation.index.fieldReferenceKeys(toClassName(owner), name, descriptor);
-                        const accessor = navigation.index.recordAccessor(toClassName(owner), name, descriptor);
-                        return accessor ? [...keys, accessor] : keys;
-                    }
-                    if (includeHierarchy && getQueryType(query) === 'method') {
-                        if (!navigation || navigation.jarName !== index.minecraftJar.jar.name) return [];
-                        const [owner, name, descriptor] = query.split(':');
-                        return navigation.index.methodHierarchy(toClassName(owner), name, descriptor);
-                    }
-                    return [query];
-                }),
-                distinctUntilChanged((previous, current) => previous.length === current.length && previous.every((key, position) => key === current[position])),
-                switchMap(keys => {
-                    if (keys.length === 0) return of<ReferenceMatch[]>([]);
-                    return from(Promise.all(keys.map(async key => ({ key, references: await index.getReference(key) })))).pipe(
-                        map(results => {
-                            const matches = new Map<ReferenceString, ReferenceMatch>();
-                            for (const { key, references } of results) {
-                                for (const reference of references) {
-                                    const match = matches.get(reference) ?? { reference, queries: [] };
-                                    match.queries.push(key);
-                                    matches.set(reference, match);
-                                }
-                            }
-                            return [...matches.values()];
-                        }),
-                        startWith<ReferenceMatch[]>([]),
-                    );
-                }),
-            );
-        }),
-    )),
+function groupReferences(results: { key: ReferenceKey; references: ReferenceString[] }[]): ReferenceMatch[] {
+    const matches = new Map<ReferenceString, ReferenceMatch>();
+    for (const { key, references } of results) {
+        for (const reference of references) {
+            const match = matches.get(reference) ?? { reference, queries: [] };
+            match.queries.push(key);
+            matches.set(reference, match);
+        }
+    }
+    return [...matches.values()];
+}
+
+export const referenceResults = combineLatest([referenceSearch, includeMethodHierarchy.observable]).pipe(
+    map(([search, includeHierarchy]) => {
+        if (!search) return null;
+        const keys = search.type === 'method' && !includeHierarchy ? [search.query] : search.keys;
+        return { index: search.index, keys };
+    }),
+    distinctUntilChanged((previous, current) => {
+        if (!previous || !current) return previous === current;
+        return previous.index === current.index && previous.keys.length === current.keys.length
+            && previous.keys.every((key, position) => key === current.keys[position]);
+    }),
+    switchMap(search => {
+        if (!search?.keys.length) return of<ReferenceMatch[]>([]);
+        return from(search.index.getReferences(search.keys)).pipe(
+            map(groupReferences),
+            startWith<ReferenceMatch[]>([]),
+        );
+    }),
     shareReplay({ bufferSize: 1, refCount: true }),
 );
 

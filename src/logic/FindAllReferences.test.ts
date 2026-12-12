@@ -4,10 +4,10 @@ import { jarIndex, type ClassData, type JarIndex } from '../workers/jar-index/cl
 import { referencesQuery } from './State';
 import { hierarchyNavigation } from './Inheritance';
 import { HierarchyNavigation } from './HierarchyNavigation';
-import { getNextJumpToken, goToReference, referenceResults, type ReferenceMatch } from './FindAllReferences';
+import { getNextJumpToken, goToReference, methodReferenceKeys, referenceResults, type ReferenceMatch } from './FindAllReferences';
 import { includeMethodHierarchy } from './Settings';
 import { toClassName } from '../utils/Names';
-import type { MemberData, Method, ReferenceString } from '../workers/jar-index/types';
+import type { MemberData, Method, ReferenceKey, ReferenceString } from '../workers/jar-index/types';
 import type { DecompileResult } from '../workers/decompile/types';
 import type { Token } from './Tokens';
 
@@ -61,7 +61,10 @@ afterEach(() => {
 function createIndex(jarName = 'test.jar'): JarIndex {
     return {
         minecraftJar: { jar: { name: jarName } },
-        getReference: vi.fn(async key => key === parentKey ? [parentReference, commonReference] : [childReference, commonReference]),
+        getReferences: vi.fn(async (keys: ReferenceKey[]) => keys.map(key => ({
+            key,
+            references: key === parentKey ? [parentReference, commonReference] : [childReference, commonReference],
+        }))),
     } as unknown as JarIndex;
 }
 
@@ -73,7 +76,9 @@ function loadHierarchy(jarName = 'test.jar') {
     const members: MemberData[] = [parentKey, childKey].map(key => ({
         className: toClassName(key.split(':')[0]), methods: [key], fields: [], methodAccess: { [key]: 1 }, methodBridges: {},
     }));
-    (hierarchyNavigation as BehaviorSubject<unknown>).next({ jarName, index: new HierarchyNavigation(classes, members) });
+    const index = new HierarchyNavigation(classes, members);
+    (hierarchyNavigation as BehaviorSubject<unknown>).next({ jarName, index });
+    return index;
 }
 
 function observeResults() {
@@ -85,9 +90,12 @@ function observeResults() {
 describe('Hierarchy references', () => {
     it('includes hierarchy references by default and can switch to the exact search', async () => {
         const results = observeResults();
-        (jarIndex as Subject<JarIndex>).next(createIndex());
-        loadHierarchy();
+        subscriptions.add(methodReferenceKeys.subscribe());
+        const index = createIndex();
+        (jarIndex as Subject<JarIndex>).next(index);
+        const expand = vi.spyOn(loadHierarchy(), 'methodHierarchy');
         referencesQuery.next(childKey);
+        expect(index.getReferences).toHaveBeenCalledWith([childKey, parentKey]);
         await vi.waitFor(() => expect(results.at(-1)).toEqual([
             { reference: childReference, queries: [childKey] },
             { reference: commonReference, queries: [childKey, parentKey] },
@@ -96,13 +104,16 @@ describe('Hierarchy references', () => {
 
         includeMethodHierarchy.value = false;
         await vi.waitFor(() => expect(results.at(-1)?.map(match => match.reference)).toEqual([childReference, commonReference]));
+        expect(expand).toHaveBeenCalledOnce();
     });
 
     it('ignores stale searches and waits for hierarchy data from the selected jar', async () => {
         const results = observeResults();
         const oldIndex = createIndex();
-        let finishOldSearch!: (references: ReferenceString[]) => void;
-        oldIndex.getReference = vi.fn(() => new Promise<ReferenceString[]>(resolve => { finishOldSearch = resolve; }));
+        let finishOldSearch!: () => void;
+        oldIndex.getReferences = () => new Promise(resolve => {
+            finishOldSearch = () => resolve([{ key: childKey, references: [`c:${parent}`] }]);
+        });
         (jarIndex as Subject<JarIndex>).next(oldIndex);
         loadHierarchy();
         referencesQuery.next(childKey);
@@ -110,7 +121,7 @@ describe('Hierarchy references', () => {
         loadHierarchy();
         loadHierarchy('new.jar');
         await vi.waitFor(() => expect(results.at(-1)).toHaveLength(3));
-        finishOldSearch([`c:${parent}`]);
+        finishOldSearch();
         await Promise.resolve();
         expect(results.at(-1)).toHaveLength(3);
     });

@@ -14,11 +14,6 @@ vi.mock('../workers/jar-index/client', async () => {
     return { jarIndex: new Subject() };
 });
 
-vi.mock('./MinecraftApi', async () => {
-    const { Subject } = await import('rxjs');
-    return { minecraftJar: new Subject() };
-});
-
 const indexes = jarIndex as Subject<JarIndex>;
 let subscriptions = new Subscription();
 

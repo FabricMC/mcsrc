@@ -83,6 +83,7 @@ const SideBar = () => {
                     <Input
                         ref={searchRef}
                         type="search"
+                        defaultValue={searchQuery.value}
                         placeholder={`Search ${currentSearchType}`}
                         allowClear
                         onChange={onChange}
@@ -109,7 +110,7 @@ const SideBar = () => {
                 </Space.Compact>
             )}
             <Divider size="small" />
-            <div style={{ flexGrow: 1, overflowY: "auto" }}>
+            <div style={{ flex: 1, overflowY: "auto" }}>
                 {currentReferenceQuery
                     ? <ReferenceResults key={currentReferenceQuery} query={currentReferenceQuery} />
                     : <FileListOrSearchResults />}

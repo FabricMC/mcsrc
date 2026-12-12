@@ -4,8 +4,6 @@ import { openJar, type Jar } from "../../utils/Jar.js";
 import type { ClassFilePath, ClassName } from "../../utils/Names.js";
 import { toArrayBuffer } from "../../utils/ArrayBuffer";
 
-const readAhead = 4;
-
 export type Class = ClassName;
 export type Method = `${ClassName}:${string}:${string}`;
 export type Field = `${ClassName}:${string}:${string}`;
@@ -51,7 +49,8 @@ export class JarIndexer {
             return;
         }
 
-        this.#jar = await openJar(name, blob);
+        const [jar] = await Promise.all([openJar(name, blob), this.getIndexer()]);
+        this.#jar = jar;
     };
 
     indexBatch = async (classNames: ClassFilePath[]): Promise<void> => {
@@ -59,26 +58,23 @@ export class JarIndexer {
             throw new Error("Jar not set in worker");
         }
 
-        const currentJar = this.#jar; // Capture for closure
+        const jar = this.#jar;
         const indexer = await this.getIndexer();
-        for (let start = 0; start < classNames.length; start += readAhead) {
-            const batch = classNames.slice(start, start + readAhead);
-            const classBytes = await Promise.all(batch.map(async className => {
-                const entry = currentJar.entries[className];
-                if (!entry) {
-                    throw new Error(`Class entry not found: ${className}`);
-                }
-                return entry.bytes();
-            }));
-            for (const bytes of classBytes) {
-                indexer.index(toArrayBuffer(bytes));
+        const classBytes = await Promise.all(classNames.map(className => {
+            const entry = jar.entries[className];
+            if (!entry) {
+                throw new Error(`Class entry not found: ${className}`);
             }
+            return entry.bytes();
+        }));
+        for (const bytes of classBytes) {
+            indexer.index(toArrayBuffer(bytes));
         }
     };
 
-    getReference = async (key: ReferenceKey): Promise<[ReferenceString]> => {
+    getReferences = async (keys: ReferenceKey[]): Promise<ReferenceString[][]> => {
         const indexer = await this.getIndexer();
-        return indexer.getReference(key);
+        return keys.map(key => indexer.getReference(key));
     };
 
     getReferenceSize = async (): Promise<number> => {
@@ -125,7 +121,7 @@ interface Indexer {
     loadUnpickDefinitions(definitions: string[], source: (name: string) => Promise<ArrayBuffer | null>): Promise<void>;
     applyUnpick(data: ArrayBuffer): Promise<Int8Array>;
     index(data: ArrayBufferLike): void;
-    getReference(key: ReferenceKey): [ReferenceString];
+    getReference(key: ReferenceKey): ReferenceString[];
     getReferenceSize(): number;
     getBytecode(classData: ArrayBufferLike[]): string;
     getClassData(): ClassDataString[];

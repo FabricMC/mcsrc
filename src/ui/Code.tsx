@@ -6,10 +6,10 @@ import { currentResult, isDecompiling } from '../logic/Decompiler';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { editor, Range } from "monaco-editor";
 import { isDarkMode, isThin } from '../logic/Browser';
-import { classesList } from '../logic/JarFile';
+import { classPaths } from '../logic/JarFile';
 import { CodeTab, getOpenTab } from '../logic/tabs';
-import { message, Spin } from 'antd';
-import { LoadingOutlined } from '@ant-design/icons';
+import { message } from 'antd';
+import { DecompileSpinner } from './DecompileSpinner';
 import { getTokenLocation } from '../logic/Tokens';
 import { getNextJumpToken, nextReferenceNavigation } from '../logic/FindAllReferences';
 import { setupJavaBytecodeLanguage } from '../utils/JavaBytecode';
@@ -35,7 +35,7 @@ const Code = () => {
     const monaco = useMonaco();
 
     const decompileResult = useObservable(currentResult);
-    const classList = useObservable(classesList);
+    const classes = useObservable(classPaths);
     const [codeEditor, setCodeEditor] = useState<editor.IStandaloneCodeEditor | null>(null);
     const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
     const hideMinimap = useObservable(isThin);
@@ -48,7 +48,6 @@ const Code = () => {
     const decorationsCollectionRef = useRef<editor.IEditorDecorationsCollection | null>(null);
     const lineHighlightRef = useRef<editor.IEditorDecorationsCollection | null>(null);
     const decompileResultRef = useRef(decompileResult);
-    const classListRef = useRef(classList);
     const selectedLineRef = useRef(selectedLine);
     const initialSymbolRef = useRef(initialSymbol);
 
@@ -64,7 +63,7 @@ const Code = () => {
             const decorations = decompileResult.tokens.map(token => {
                 const startPos = model.getPositionAt(token.start);
                 const endPos = model.getPositionAt(token.start + token.length);
-                const canGoTo = !token.declaration && classList && classList.includes(toClassFilePath(token.className));
+                const canGoTo = !token.declaration && classes?.has(toClassFilePath(token.className));
 
                 return {
                     range: new Range(startPos.lineNumber, startPos.column, endPos.lineNumber, endPos.column),
@@ -79,11 +78,9 @@ const Code = () => {
         }
     }
 
-    // Keep refs updated
     useEffect(() => {
         decompileResultRef.current = decompileResult;
-        classListRef.current = classList;
-    }, [decompileResult, classList]);
+    }, [decompileResult]);
 
     useEffect(() => {
         if (!monaco) return;
@@ -95,12 +92,12 @@ const Code = () => {
         if (!editorRef.current) return;
         const definitionProvider = monaco.languages.registerDefinitionProvider(
             "java",
-            createDefinitionProvider(decompileResultRef, classListRef)
+            createDefinitionProvider(decompileResultRef, classes)
         );
 
         const hoverProvider = monaco.languages.registerHoverProvider(
             "java",
-            createHoverProvider(editorRef, decompileResultRef, classListRef)
+            createHoverProvider(editorRef, decompileResultRef)
         );
 
         const editorOpener = monaco.editor.registerEditorOpener(
@@ -121,12 +118,12 @@ const Code = () => {
             hoverProvider.dispose();
             definitionProvider.dispose();
         };
-    }, [monaco, decompileResult, classList, resetViewTrigger]);
+    }, [monaco, decompileResult, classes, resetViewTrigger]);
 
     useEffect(() => {
         if (!codeEditor) return;
-        return installCodeActions(codeEditor, decompileResult, classList, messageApi);
-    }, [codeEditor, decompileResult, classList, messageApi]);
+        return installCodeActions(codeEditor, decompileResult, classes, messageApi);
+    }, [codeEditor, decompileResult, classes, messageApi]);
 
     // Scroll to top when source changes, or to specific line if specified
     useEffect(() => {
@@ -351,21 +348,7 @@ const Code = () => {
     }, [editorRef.current, selectedLines]);
 
     return (
-        <Spin
-            indicator={<LoadingOutlined spin />}
-            size={"large"}
-            spinning={!!decompiling}
-            description="Decompiling..."
-            styles={{
-                root: {
-                    height: '100%',
-                    color: 'white'
-                },
-                container: {
-                    height: '100%',
-                }
-            }}
-        >
+        <DecompileSpinner spinning={!!decompiling}>
             {contextHolder}
             {javadocFile && codeEditor && decompileResult?.language === 'java' && (
                 <Suspense fallback={null}>
@@ -396,7 +379,7 @@ const Code = () => {
                     editorRef.current = codeEditor;
                     setCodeEditor(codeEditor);
                 }} />
-        </Spin>
+        </DecompileSpinner>
     );
 };
 

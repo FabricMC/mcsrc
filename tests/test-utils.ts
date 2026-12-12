@@ -22,6 +22,7 @@ export async function selectMinecraftVersion(page: Page, version: string, select
     const listbox = page.getByRole('listbox', { name: 'Minecraft versions' });
     await expect(listbox).toBeVisible();
     await listbox.getByRole('option').filter({ hasText: version }).click();
+    await expect(listbox).toBeHidden();
 }
 
 export async function waitForBlockingModalToClose(page: Page) {
