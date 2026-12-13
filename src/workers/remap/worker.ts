@@ -1,7 +1,7 @@
 import * as Comlink from "comlink";
 import { load } from "../../../java/build/generated/teavm/wasm-gc/mcsrc.wasm-runtime.js";
 import indexerWasm from "../../../java/build/generated/teavm/wasm-gc/mcsrc.wasm?url";
-import { openJar } from "../../utils/Jar";
+import { openJarEntries, type Jar } from "../../utils/Jar";
 import { toArrayBuffer } from "../../utils/ArrayBuffer";
 import type { ClassFilePath } from "../../utils/Names";
 import { crc32 } from "./crc32";
@@ -20,7 +20,6 @@ export interface RemapWorkerResult extends ZipEntryData {
 export interface RemapWorkerStats {
     classes: number;
     loadMappingsMs: number;
-    openJarMs: number;
     readMs: number;
     remapMs: number;
     crcMs: number;
@@ -43,6 +42,7 @@ export interface RemapWorkerBatchResult {
 
 export class RemapWorker {
     #remapper: Remapper | null = null;
+    #entries: Jar["entries"] | null = null;
 
     async getRemapper(): Promise<Remapper> {
         if (!this.#remapper) {
@@ -65,20 +65,20 @@ export class RemapWorker {
     }
 
     dispose(): void {
+        this.#entries = null;
         this.#remapper?.clearRemapperState();
         this.#remapper = null;
     }
 
     async buildRemapIndex(
-        jarName: string,
-        jarBlob: Blob,
+        source: Blob | SharedArrayBuffer,
         sourcePaths: ClassFilePath[],
         stateBuffer: SharedArrayBuffer,
         batchSize: number,
         logger?: (count: number) => Promise<void> | void,
     ): Promise<RemapIndex> {
-        const remapper = await this.getRemapper();
-        const jar = await openJar(jarName, jarBlob);
+        const [remapper, entries] = await Promise.all([this.getRemapper(), openJarEntries(source)]);
+        this.#entries = entries;
         const state = new Uint32Array(stateBuffer);
         const logPromises: Promise<void>[] = [];
 
@@ -93,7 +93,7 @@ export class RemapWorker {
 
             for (let i = start; i < end; i++) {
                 const sourcePath = sourcePaths[i];
-                const entry = jar.entries[sourcePath];
+                const entry = entries[sourcePath];
 
                 if (!entry) {
                     console.warn(`Class entry not found during remap index: ${sourcePath}`);
@@ -122,20 +122,21 @@ export class RemapWorker {
     }
 
     async remapClasses(
-        jarName: string,
-        jarBlob: Blob,
-        mappingsBlob: Blob,
+        mappingsBlob: Blob | null,
         remapIndex: RemapIndex,
         jobs: RemapClassJob[],
         stateBuffer: SharedArrayBuffer,
         batchSize: number,
         logger?: (count: number) => Promise<void> | void,
     ): Promise<RemapWorkerBatchResult> {
+        const entries = this.#entries;
+        if (!entries) throw new Error("Build the remap index before remapping classes");
+        this.#entries = null;
+
         const remapper = await this.getRemapper();
         const stats: RemapWorkerStats = {
             classes: 0,
             loadMappingsMs: 0,
-            openJarMs: 0,
             readMs: 0,
             remapMs: 0,
             crcMs: 0,
@@ -148,15 +149,13 @@ export class RemapWorker {
 
         try {
             let time = performance.now();
-            remapper.loadMappings(await mappingsBlob.arrayBuffer());
+            if (mappingsBlob) {
+                remapper.loadMappings(await mappingsBlob.arrayBuffer());
+            }
             remapper.loadRemapIndex(remapIndex.classData, remapIndex.memberData);
             remapIndex.classData.length = 0;
             remapIndex.memberData.length = 0;
             stats.loadMappingsMs = performance.now() - time;
-
-            time = performance.now();
-            const jar = await openJar(jarName, jarBlob);
-            stats.openJarMs = performance.now() - time;
 
             const state = new Uint32Array(stateBuffer);
             const results: RemapWorkerResult[] = [];
@@ -171,7 +170,7 @@ export class RemapWorker {
 
                 for (let i = start; i < end; i++) {
                     const job = jobs[i];
-                    const entry = jar.entries[job.sourcePath];
+                    const entry = entries[job.sourcePath];
                     if (!entry) {
                         console.warn(`Class entry not found during remap: ${job.sourcePath}`);
                         completed++;

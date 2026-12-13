@@ -5,20 +5,11 @@ import { toClassFilePath, type ClassFilePath } from "../utils/Names";
 export function findTokenAtPosition(
     editor: editor.ICodeEditor,
     decompileResult: { tokens: Token[]; } | undefined,
-    classList: ClassFilePath[] | undefined,
-    position: IPosition | undefined | null = undefined,
-    useClassList = true
+    position: IPosition | null,
+    classes?: ReadonlySet<ClassFilePath>
 ): Token | null {
     const model = editor.getModel();
-    if (!model || !decompileResult || (useClassList && !classList)) {
-        return null;
-    }
-
-    if (!position) {
-        position = editor.getPosition();
-    }
-
-    if (!position) {
+    if (!model || !decompileResult || !position) {
         return null;
     }
 
@@ -35,7 +26,7 @@ export function findTokenAtPosition(
     for (const token of decompileResult.tokens) {
         if (targetOffset >= token.start && targetOffset <= token.start + token.length) {
             const className = toClassFilePath(token.className.split('$')[0]);
-            if (!useClassList || classList!.includes(className)) {
+            if (!classes || classes.has(className)) {
                 return token;
             }
         }

@@ -414,5 +414,6 @@
   "New Unpick folder name": "新建 Unpick 文件夹名称",
   "Save folder": "保存文件夹",
   "Save file": "保存文件",
-  "Create folder": "创建文件夹"
+  "Create folder": "创建文件夹",
+  "Returns {0}.": "返回：{0}。"
 }

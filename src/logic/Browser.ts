@@ -1,31 +1,22 @@
-import { combineLatest, distinctUntilChanged, fromEvent, map, merge, Observable, startWith, switchMap, throttleTime } from "rxjs";
+import { distinctUntilChanged, fromEvent, map, of, shareReplay, startWith, switchMap } from "rxjs";
 import { theme } from "./Settings";
 
-export const isThin = fromEvent(window, 'resize').pipe(
-    startWith(null),
-    map(() => window.innerWidth < 800),
-    throttleTime(50),
-    distinctUntilChanged()
+function mediaQuery(query: string) {
+    const media = window.matchMedia(query);
+    return fromEvent<MediaQueryListEvent>(media, "change").pipe(
+        startWith(media),
+        map(event => event.matches)
+    );
+}
+
+export const isThin = mediaQuery("(width < 800px)").pipe(
+    shareReplay({ bufferSize: 1, refCount: true })
 );
 
-const darkModeQuery = window.matchMedia('(prefers-color-scheme: dark)');
-const systemDarkMode = new Observable<boolean>(subscriber => {
-    const emit = () => subscriber.next(darkModeQuery.matches);
-    emit();
+const systemDarkMode = mediaQuery("(prefers-color-scheme: dark)");
 
-    darkModeQuery.addEventListener("change", emit);
-    return () => {
-        darkModeQuery.removeEventListener("change", emit);
-    };
-}).pipe(
-    distinctUntilChanged()
-);
-
-export const isDarkMode = combineLatest([theme.observable, systemDarkMode]).pipe(
-    map(([themeMode, systemDark]) => {
-        if (themeMode === 'dark') return true;
-        if (themeMode === 'light') return false;
-        return systemDark;
-    }),
-    distinctUntilChanged()
+export const isDarkMode = theme.observable.pipe(
+    switchMap(mode => mode === "system" ? systemDarkMode : of(mode === "dark")),
+    distinctUntilChanged(),
+    shareReplay({ bufferSize: 1, refCount: true })
 );

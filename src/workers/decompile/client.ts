@@ -1,12 +1,23 @@
-import type { RuntimeLibrariesConfig } from "../../javadoc/RuntimeLibraries";
-import type { UnpickConfig } from "../../unpick/UnpickDefinitions";
 import * as Comlink from "comlink";
 import type * as vf from "../../logic/vineflower/vineflower";
-import { DecompileJar, type DecompileResult } from "./types";
+import { jarClasses, type DecompileConfig, type DecompileResult, type JarSource } from "./types";
 import type { Jar } from "../../utils/Jar";
 import type { DecompileWorker } from "./worker";
 import { DEFAULT_VERSION, type Version } from "../../logic/vineflower/versions";
 import { toClassFilePath, type ClassName } from "../../utils/Names";
+
+// Blob identity is lost when a JAR is cloned into a worker.
+const jarSources = new WeakMap<Jar, JarSource>();
+let nextJarId = 0;
+
+function jarSource(jar: Jar): JarSource {
+    let source = jarSources.get(jar);
+    if (!source) {
+        source = { id: nextJarId++, name: jar.name, blob: jar.blob };
+        jarSources.set(jar, source);
+    }
+    return source;
+}
 
 function createWorker() {
     const worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module", name: "decompiler" });
@@ -27,7 +38,7 @@ async function ensureWorkers(count: number) {
         { length: count - workers.length },
         () => createWorker());
 
-    await Promise.all(newWorkers.map(w => w.loadVFRuntime(preferWasmRuntime, version)));
+    await Promise.all(newWorkers.map(w => w.configure(preferWasmRuntime, version)));
     workers.push(...newWorkers);
 }
 
@@ -60,20 +71,13 @@ async function setVersion(newVersion: Version) {
     workers = [];
 }
 
-export async function setOptions(options: vf.Options) {
-    const sab = new SharedArrayBuffer(Uint32Array.BYTES_PER_ELEMENT);
-    const state = new Uint32Array(sab);
-    state[0] = 0;
-
-    await Promise.all(workers.map(w => w.setOptions(options, sab)));
-}
-
 export async function deleteCache(): Promise<number> {
     const worker = await findWorker();
     return await worker.clear();
 }
 
 export type DecompileEntireJarOptions = {
+    decompilerOptions?: vf.Options,
     threads?: number,
     splits?: number,
     logger?: (className: string, current: number, total: number) => void,
@@ -89,11 +93,10 @@ export function decompileEntireJar(jar: Jar, version: Version, options?: Decompi
     const state = new Uint32Array(sab);
     state[0] = 0;
 
-    const dJar = new DecompileJar(jar);
+    const classNames = jarClasses(jar).filter(name => !name.includes("$"));
     return {
         async start() {
             try {
-                const classNames = dJar.classes.filter(n => !n.includes("$"));
                 options?.logger?.("Decompiling...", 0, classNames.length);
 
                 const optThreads = Math.min(options?.threads ?? MAX_THREADS, MAX_THREADS);
@@ -108,7 +111,7 @@ export function decompileEntireJar(jar: Jar, version: Version, options?: Decompi
                 await ensureWorkers(optThreads);
                 const result = await Promise.all((workers
                     .slice(0, optThreads))
-                    .map(w => w.decompileMany(jar.name, jar.blob, classNames, sab, optSplits, optLogger)));
+                    .map(w => w.decompileMany(jarSource(jar), classNames, sab, optSplits, options?.decompilerOptions ?? {}, optLogger)));
                 const total = result.reduce((acc, n) => acc + n, 0);
                 return total;
             } finally {
@@ -117,12 +120,12 @@ export function decompileEntireJar(jar: Jar, version: Version, options?: Decompi
             }
         },
         stop() {
-            Atomics.store(state, 0, dJar.classes.length);
+            Atomics.store(state, 0, classNames.length);
         },
     };
 }
 
-export async function decompileClass(className: ClassName, jar: Jar, version: Version, unpick?: UnpickConfig, runtimeLibraries?: RuntimeLibrariesConfig): Promise<DecompileResult> {
+export async function decompileClass(className: ClassName, jar: Jar, version: Version, config: DecompileConfig): Promise<DecompileResult> {
     const entry = jar.entries[toClassFilePath(className)];
 
     if (!entry) return {
@@ -137,7 +140,7 @@ export async function decompileClass(className: ClassName, jar: Jar, version: Ve
 
     await setVersion(version);
     const worker = await findWorker();
-    return await worker.decompile(className, jar.name, jar.blob, unpick, runtimeLibraries);
+    return await worker.decompile(className, entry.crc32, jarSource(jar), config);
 }
 
 export async function getClassBytecode(className: ClassName, jar: Jar): Promise<DecompileResult> {
@@ -153,20 +156,6 @@ export async function getClassBytecode(className: ClassName, jar: Jar): Promise<
         version,
     };
 
-    const classData: ArrayBufferLike[] = [];
-    const data = await entry.bytes();
-    classData.push(data.buffer);
-
-    const jarClasses = new DecompileJar(jar).classes;
-    for (const classFile of jarClasses) {
-        if (!classFile.startsWith(`${className}\$`)) {
-            continue;
-        }
-
-        const data = await jar.entries[toClassFilePath(classFile)]!.bytes();
-        classData.push(data.buffer);
-    }
-
     const worker = await findWorker();
-    return await worker.getClassBytecode(className, entry.crc32, jar.name, classData);
+    return worker.getClassBytecode(className, entry.crc32, jarSource(jar));
 }

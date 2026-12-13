@@ -1,6 +1,6 @@
 import { theme } from "antd";
 import { useObservable } from "../utils/UseObservable";
-import { getDiffChanges } from "../logic/Diff";
+import { diffChanges } from "../logic/Diff";
 import { combineLatest, map, of, switchMap } from "rxjs";
 import { selectedFile, diffView } from "../logic/State";
 import { DecompilerVersionWarning } from "./DecompilerVersionWarning";
@@ -10,7 +10,7 @@ const changeInfoObs = diffView.pipe(
     switchMap(isDiff => {
         if (!isDiff) return of(null);
 
-        return combineLatest([selectedFile, getDiffChanges()]).pipe(map(([file, changes]) => {
+        return combineLatest([selectedFile, diffChanges]).pipe(map(([file, changes]) => {
             if (!file) return null;
 
             return changes.get(file) || null;

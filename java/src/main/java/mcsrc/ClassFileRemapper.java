@@ -13,6 +13,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import net.fabricmc.mappingio.MappingUtil;
+import net.fabricmc.mappingio.adapter.MappingSourceNsSwitch;
 import net.fabricmc.mappingio.extras.MappingTreeRemapper;
 import net.fabricmc.mappingio.format.proguard.ProGuardFileReader;
 import net.fabricmc.mappingio.tree.MappingTree;
@@ -73,12 +74,12 @@ public final class ClassFileRemapper {
         var tree = new MemoryMappingTree();
 
         try {
-            ProGuardFileReader.read(reader, tree);
+            // Index members by their obfuscated names and descriptors for direct lookups.
+            ProGuardFileReader.read(reader, new MappingSourceNsSwitch(tree, MappingUtil.NS_TARGET_FALLBACK));
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
         }
 
-        tree.setIndexByDstNames(true);
         return tree;
     }
 
@@ -106,13 +107,17 @@ public final class ClassFileRemapper {
 
         @Override
         public String mapMethodName(String owner, String name, String descriptor) {
+            if (name.equals("<init>") || name.equals("<clinit>")) {
+                return name;
+            }
+
             MappingTree.MethodMapping mapping = mappings.getMethod(owner, name, descriptor, fromNamespace);
 
             if (mapping != null) {
                 return mapping.getName(toNamespace);
             }
 
-            if (hasMember(owner, name, descriptor, true)) {
+            if (!index.classes().containsKey(owner) || hasMember(owner, name, descriptor, true)) {
                 return name;
             }
 
@@ -128,7 +133,7 @@ public final class ClassFileRemapper {
                 return mapping.getName(toNamespace);
             }
 
-            if (hasMember(owner, name, descriptor, false)) {
+            if (!index.classes().containsKey(owner) || hasMember(owner, name, descriptor, false)) {
                 return name;
             }
 

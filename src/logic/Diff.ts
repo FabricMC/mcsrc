@@ -1,57 +1,26 @@
-import { BehaviorSubject, combineLatest, from, map, Observable, switchMap, shareReplay } from "rxjs";
+import { combineLatest, distinctUntilChanged, first, map, shareReplay, switchMap, tap } from "rxjs";
 import { minecraftJar, minecraftJarPipeline, minecraftVersionIds, type MinecraftJar } from "./MinecraftApi";
-import { currentResult, decompileResultPipeline } from "./Decompiler";
+import { decompileResultPipeline } from "./Decompiler";
 import { calculatedLineChanges } from "./LineChanges";
-import { diffLeftSelectedMinecraftVersion, diffView, selectedMinecraftVersion } from "./State";
-import type { DecompileResult } from "../workers/decompile/types";
+import { diffLeftSelectedMinecraftVersion, selectedMinecraftVersion } from "./State";
 import { classNameFromClassFilePath, isClassFilePath, toClassFilePath, withoutClassExtension, type ClassFilePath, type ClassName } from "../utils/Names";
 
 export interface EntryInfo {
     classCrcs: Map<ClassName, number>;
 }
 
-export interface DiffSide {
-    selectedVersion: BehaviorSubject<string | null>;
-    jar: Observable<MinecraftJar>;
-    entries: Observable<Map<ClassFilePath, EntryInfo>>;
-    result: Observable<DecompileResult>;
-}
+const leftJar = minecraftVersionIds.pipe(
+    first(versions => versions.length > 0),
+    tap(versions => {
+        if (!diffLeftSelectedMinecraftVersion.value) {
+            diffLeftSelectedMinecraftVersion.next(versions[1] ?? versions[0]);
+        }
+    }),
+    switchMap(() => minecraftJarPipeline(diffLeftSelectedMinecraftVersion)),
+    shareReplay({ bufferSize: 1, refCount: true })
+);
 
-export const leftDownloadProgress = new BehaviorSubject<number | undefined>(undefined);
-
-let leftDiff: DiffSide | null = null;
-export function getLeftDiff(): DiffSide {
-    if (!leftDiff) {
-        leftDiff = {} as DiffSide;
-        leftDiff.selectedVersion = diffLeftSelectedMinecraftVersion;
-        combineLatest([diffView, leftDiff.selectedVersion, minecraftVersionIds]).subscribe(([isDiffView, version, versions]) => {
-            if (isDiffView && !version && versions.length > 0) {
-                leftDiff!.selectedVersion.next(versions[1] || versions[0] || null);
-            }
-        });
-        leftDiff.jar = minecraftJarPipeline(leftDiff.selectedVersion);
-        leftDiff.entries = leftDiff.jar.pipe(
-            switchMap(jar => from(getEntriesWithCRC(jar)))
-        );
-        leftDiff.result = decompileResultPipeline(leftDiff.jar);
-    }
-    return leftDiff;
-}
-
-let rightDiff: DiffSide | null = null;
-export function getRightDiff(): DiffSide {
-    if (!rightDiff) {
-        rightDiff = {
-            selectedVersion: selectedMinecraftVersion,
-            jar: minecraftJar,
-            entries: minecraftJar.pipe(
-                switchMap(jar => from(getEntriesWithCRC(jar)))
-            ),
-            result: currentResult
-        };
-    }
-    return rightDiff;
-}
+export const leftDiffResult = decompileResultPipeline(leftJar);
 
 export interface DiffSummary {
     added: number;
@@ -65,66 +34,46 @@ export interface ChangeInfo {
     deletions?: number;
 }
 
-let clearLineChangesSubscriptionStarted = false;
-function ensureClearLineChangesSubscription() {
-    if (clearLineChangesSubscriptionStarted) return;
-    clearLineChangesSubscriptionStarted = true;
+const changedClasses = combineLatest([
+    leftJar.pipe(map(getEntriesWithCRC)),
+    minecraftJar.pipe(map(getEntriesWithCRC))
+]).pipe(
+    map(([left, right]) => getChangedEntries(left, right)),
+    shareReplay({ bufferSize: 1, refCount: true })
+);
 
-    combineLatest([
-        diffLeftSelectedMinecraftVersion,
-        selectedMinecraftVersion
-    ]).subscribe(() => {
-        calculatedLineChanges.next(new Map());
-    });
-}
+// Keep cached line counts across view changes until either version changes.
+combineLatest([
+    diffLeftSelectedMinecraftVersion.pipe(distinctUntilChanged()),
+    selectedMinecraftVersion.pipe(distinctUntilChanged())
+]).subscribe(() => calculatedLineChanges.next(new Map()));
 
-let diffChanges: Observable<Map<ClassFilePath, ChangeInfo>> | null = null;
-export function getDiffChanges(): Observable<Map<ClassFilePath, ChangeInfo>> {
-    if (!diffChanges) {
-        ensureClearLineChangesSubscription();
-        diffChanges = combineLatest([
-            getLeftDiff().entries,
-            getRightDiff().entries,
-            calculatedLineChanges
-        ]).pipe(
-            map(([leftEntries, rightEntries, lineChanges]) => {
-                const changes = getChangedEntries(leftEntries, rightEntries);
-                lineChanges.forEach((counts, file) => {
-                    if (!isClassFilePath(file)) return;
-                    const info = changes.get(file);
-                    if (info) {
-                        info.additions = counts.additions;
-                        info.deletions = counts.deletions;
-                    }
-                });
-                return changes;
-            }),
-            shareReplay(1)
-        );
-    }
-    return diffChanges;
-}
+export const diffChanges = combineLatest([changedClasses, calculatedLineChanges]).pipe(
+    map(([classes, lineChanges]) => {
+        const changes = new Map(classes);
+        for (const [file, counts] of lineChanges) {
+            if (!isClassFilePath(file)) continue;
+            const info = classes.get(file);
+            if (info) changes.set(file, { ...info, ...counts });
+        }
+        return changes;
+    }),
+    shareReplay({ bufferSize: 1, refCount: true })
+);
 
-let diffSummaryObs: Observable<DiffSummary> | null = null;
-export function getDiffSummary(): Observable<DiffSummary> {
-    if (!diffSummaryObs) {
-        diffSummaryObs = getDiffChanges().pipe(
-            map(changes => {
-                const summary: DiffSummary = { added: 0, deleted: 0, modified: 0 };
-                changes.forEach(info => {
-                    summary[info.state]++;
-                });
-                return summary;
-            }),
-            shareReplay(1)
-        );
-    }
-    return diffSummaryObs;
-}
+export const diffSummary = changedClasses.pipe(
+    map(changes => {
+        const summary: DiffSummary = { added: 0, deleted: 0, modified: 0 };
+        for (const info of changes.values()) {
+            summary[info.state]++;
+        }
+        return summary;
+    })
+);
 
 export type ChangeState = "added" | "deleted" | "modified";
 
-async function getEntriesWithCRC(jar: MinecraftJar): Promise<Map<ClassFilePath, EntryInfo>> {
+function getEntriesWithCRC(jar: MinecraftJar): Map<ClassFilePath, EntryInfo> {
     const entries = new Map<ClassFilePath, EntryInfo>();
 
     for (const [path, file] of Object.entries(jar.jar.entries)) {

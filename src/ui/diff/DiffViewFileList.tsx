@@ -3,7 +3,7 @@ import { Divider, Empty, Flex, Input } from "antd";
 import type { SearchProps } from "antd/es/input";
 import { BehaviorSubject, combineLatest, map } from "rxjs";
 import {
-    getDiffChanges,
+    diffChanges,
     type ChangeInfo,
     type ChangeState,
 } from "../../logic/Diff";
@@ -45,6 +45,7 @@ const DiffViewFileList = () => {
                     allowClear
                     placeholder={t('Search')}
                     aria-label={t('Search changed files')}
+                    defaultValue={searchQuery.value}
                     onChange={onChange}
                 />
                 <DiffSortButton />
@@ -57,7 +58,7 @@ const DiffViewFileList = () => {
 
 const DiffChangedFiles = () => {
     const t = useT();
-    const entries = useMemo(() => combineLatest([getDiffChanges(), searchQuery, sortDiff.observable]).pipe(
+    const entries = useMemo(() => combineLatest([diffChanges, searchQuery, sortDiff.observable]).pipe(
         map(([changesMap, query, sortByChange]) => {
             const files = query ? performSearch(query, [...changesMap.keys()]) : [...changesMap.keys()];
             const nextEntries: DiffEntry[] = [];

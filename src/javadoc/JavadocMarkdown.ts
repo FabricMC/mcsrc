@@ -2,7 +2,7 @@ import DOMPurify from 'dompurify';
 import { Lexer, Marked } from 'marked';
 import type { Token } from '../logic/Tokens';
 import { readJavadocBlockTags, type JavadocBlockTag } from './editor/JavadocBlockTags';
-import { displayName, type JavadocSymbols } from './editor/JavadocSymbols';
+import { displayName, shortType, type JavadocSymbols } from './editor/JavadocSymbols';
 import { t } from '../i18n/I18n';
 
 const tagLabels: Record<string, string> = {
@@ -24,37 +24,70 @@ function escapeHtml(text: string): string {
     return text.replace(/[&<>"']/g, character => `&#${character.charCodeAt(0)};`);
 }
 
+function readLeadingReturn(body: string): { description: string; end: number } | undefined {
+    const start = /^(?:[ \t]*\n)* {0,3}\{@return(?=\s|})/.exec(body);
+    if (!start) return undefined;
+
+    const descriptionStart = start[0].length;
+    let depth = 1;
+    for (let index = descriptionStart; index < body.length; index++) {
+        const character = body[index];
+        if (character === '`' || character === '\\') {
+            const rules = Lexer.rules.inline.normal;
+            const rule = character === '`' ? rules.code : rules.escape;
+            const literal = rule.exec(body.slice(index));
+            if (literal) {
+                index += literal[0].length - 1;
+                continue;
+            }
+        }
+        if (character === '{') {
+            depth++;
+        } else if (character === '}') {
+            depth--;
+            if (depth === 0) {
+                return { description: body.slice(descriptionStart, index).trim(), end: index + 1 };
+            }
+        }
+    }
+    return undefined;
+}
+
 /** Renders Markdown and Java references using the same symbols and block tags as completion. */
 export function renderJavadocMarkdown(markdown: string, symbols: JavadocSymbols, { kind = 'class' }: { kind?: Token['type'] } = {}): { html: string; links: Map<string, Token> } {
     const links = new Map<string, Token>();
     const definitions = new Marked().lexer(markdown).links;
-    const referenceHref = (reference: string) => {
-        const target = symbols.resolveReference(reference.replace(/\\([[\]])/g, '$1'));
-        if (!target) return undefined;
+    const resolveReference = (reference: string) => {
+        const target = symbols.resolveReference(reference);
+        const [owner, member] = reference.split('#');
+        if (!target) {
+            // Runtime libraries may be absent from the index and have no source to navigate to.
+            const qualifiedClass = /^(?:[\p{ID_Continue}$]+\.)+\p{Lu}[\p{ID_Continue}$.]*$/u;
+            if (!qualifiedClass.test(owner) || symbols.resolveClass(owner)) return undefined;
+            if (member && !/^[\p{ID_Continue}$]+(?:\([\p{ID_Continue}$.,[\]\s]*\))?$/u.test(member)) return undefined;
+
+            const label = shortType(reference).replace('#', '.');
+            return { label, href: undefined };
+        }
 
         const href = `#javadoc-${links.size}`;
         links.set(href, target);
-        return href;
-    };
-    const referenceLabel = (reference: string) => {
-        const [owner, member] = reference.split('#');
-        const target = symbols.resolveReference(reference);
-        if (!member) {
-            return target?.type === 'class' ? displayName(target.className) : reference;
+        if (target.type === 'class') {
+            return { href, label: displayName(target.className) };
         }
-        if (target?.type === 'method' && target.name === '<init>') {
-            return member;
-        }
-        if (target && target.type !== 'class') {
-            return target.className === symbols.owner ? member : `${displayName(target.className)}.${member}`;
-        }
-
-        const className = owner ? symbols.resolveClass(owner) : symbols.owner;
-        return className ? (className === symbols.owner ? member : `${displayName(className)}.${member}`) : reference;
+        const constructor = target.type === 'method' && target.name === '<init>';
+        const prefix = constructor || target.className === symbols.owner ? '' : displayName(target.className) + '.';
+        return { href, label: prefix + shortType(member) };
     };
     const parser = new Marked({
         async: false,
         renderer: {
+            link(token) {
+                if ('unlinked' in token && token.unlinked) {
+                    return this.parser.parseInline(token.tokens);
+                }
+                return false;
+            },
             heading({ depth, tokens }) {
                 const level = Math.min(6, depth + (kind === 'class' ? 1 : 3));
                 return `<h${level}>${this.parser.parseInline(tokens)}</h${level}>\n`;
@@ -89,26 +122,30 @@ export function renderJavadocMarkdown(markdown: string, symbols: JavadocSymbols,
                 const definition = reference.replace(/\s+/g, ' ').toLowerCase();
                 if (Object.hasOwn(definitions, definition)) return false;
 
-                const href = referenceHref(reference);
-                if (!href) return false;
+                const resolved = resolveReference(reference.replace(/\\([[\]])/g, '$1'));
+                if (!resolved) return false;
 
+                const { href } = resolved;
                 const explicitLabel = match[1].replace(/\\([[\]])/g, '$1');
                 const sameLabel = match[1] === reference;
-                const label = sameLabel ? referenceLabel(explicitLabel) : explicitLabel;
+                const label = sameLabel ? resolved.label : explicitLabel;
                 const tokens = sameLabel ? [{ type: 'codespan', raw: label, text: label }] : this.lexer.inlineTokens(label);
-                return { type: 'link', raw: match[0], href, title: null, text: label, tokens };
+                return { type: 'link', raw: match[0], href: href ?? '', unlinked: !href, title: null, text: label, tokens };
             },
         },
     });
     const referenceLink = (reference: string, label?: string) => {
-        const href = referenceHref(reference);
-        const content = label ? parser.parseInline(label, { async: false }) : `<code>${escapeHtml(referenceLabel(reference))}</code>`;
-        if (!href && label) return `<code>${escapeHtml(reference)}</code> ${content}`;
+        const resolved = resolveReference(reference);
+        const href = resolved?.href;
+        const content = label ? parser.parseInline(label, { async: false }) : `<code>${escapeHtml(resolved?.label ?? reference)}</code>`;
+        if (!resolved && label) return `<code>${escapeHtml(reference)}</code> ${content}`;
 
         return href ? `<a href="${href}">${content}</a>` : content;
     };
     const tags = readJavadocBlockTags(markdown);
     const body = tags.length ? markdown.split('\n').slice(0, tags[0].line - 1).join('\n') : markdown;
+    const inlineReturn = kind === 'method' ? readLeadingReturn(body) : undefined;
+    const description = inlineReturn ? t('Returns {0}.', inlineReturn.description) + body.slice(inlineReturn.end) : body;
     const renderTag = (tag: JavadocBlockTag) => {
         let description = tag.description.trimEnd();
         let subject = '';
@@ -143,7 +180,14 @@ export function renderJavadocMarkdown(markdown: string, symbols: JavadocSymbols,
     }
     const renderGroup = (name: string) => {
         const group = groups.get(name);
-        if (!group) return '';
+        if (!group) {
+            if (name !== 'return' || !inlineReturn) return '';
+
+            const content = /\n[ \t]*\n/.test(inlineReturn.description)
+                ? parser.parse(inlineReturn.description, { async: false })
+                : parser.parseInline(inlineReturn.description, { async: false });
+            return `<dt>${t('Returns:')}</dt>${content ? `<dd>${content}</dd>` : ''}`;
+        }
 
         const label = tagLabels[name] ?? `@${name}`;
         const entries = group.map(tag => renderTag(tag));
@@ -153,18 +197,14 @@ export function renderJavadocMarkdown(markdown: string, symbols: JavadocSymbols,
         return `<dt>${escapeHtml(label)}</dt>${descriptions}`;
     };
     let html = '';
-    if (kind === 'class' && groups.has('typeParam')) {
-        html += `<dl class="notes javadoc-tags">${renderGroup('typeParam')}</dl>`;
-        groups.delete('typeParam');
-    }
     const deprecated = groups.get('deprecated');
     if (deprecated) {
         html += `<div class="deprecation-block"><span class="deprecated-label">${t('Deprecated.')}</span><div class="deprecation-comment">${deprecated.map(tag => renderTag(tag)).join('')}</div></div>`;
         groups.delete('deprecated');
     }
-    html += `<div class="block">${parser.parse(body, { async: false })}</div>`;
+    html += `<div class="block">${parser.parse(description, { async: false })}</div>`;
     const order = [...Object.keys(tagLabels), ...groups.keys()];
-    const names = [...new Set(order)].filter(name => name !== 'see' && groups.has(name));
+    const names = [...new Set(order)].filter(name => name !== 'see' && (groups.has(name) || (name === 'return' && inlineReturn)));
     if (groups.has('see')) names.push('see');
     if (names.length) {
         html += `<dl class="notes javadoc-tags">${names.map(renderGroup).join('')}</dl>`;

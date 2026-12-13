@@ -27,6 +27,15 @@ function names(targets: { className: string }[]): string[] {
 const classes = [classData('Parent'), classData('Other'), classData('Child', ['Parent', 'Other']), classData('Grandchild', ['Child'])];
 
 describe('Hierarchy navigation', () => {
+    it('resolves inherited declarations even for static methods excluded from override navigation', () => {
+        const index = new HierarchyNavigation(classes, [memberData('Parent', '()V', 8), memberData('Child', '(I)V')]);
+        const owner = index.findDeclaration({
+            type: 'method', className: toClassName('Grandchild'), name: 'run', descriptor: '()V',
+            declaration: false, start: 0, length: 3
+        });
+        expect(owner).toBe('Parent');
+    });
+
     it('links all supertypes and subtypes without duplicates through diamonds', () => {
         const index = new HierarchyNavigation([...classes, classData('Diamond', ['Child', 'Parent'])], []);
         expect(names(index.relations(declaration('Diamond')).parents)).toEqual(['Child', 'Other', 'Parent']);
@@ -91,8 +100,23 @@ describe('Hierarchy navigation', () => {
             classData('Parent'), classData('Child', ['Parent']), classData('Sibling', ['Parent']),
             classData('Inherited', ['Child']), classData('Unrelated'),
         ], [memberData('Parent'), memberData('Child'), memberData('Sibling'), memberData('Unrelated')]);
-        expect(index.methodHierarchy(toClassName('Child'), 'run', '()V').sort()).toEqual([
-            'Child:run:()V', 'Inherited:run:()V', 'Parent:run:()V', 'Sibling:run:()V',
+        expect(index.methodHierarchy(toClassName('Child'), 'run', '()V')).toEqual([
+            'Child:run:()V', 'Parent:run:()V', 'Sibling:run:()V', 'Inherited:run:()V',
+        ]);
+    });
+
+    it('includes inherited field owners in class order and excludes shadowing branches', () => {
+        const parent = memberData('Parent');
+        const shadow = memberData('Shadow');
+        parent.fields.push(`${parent.className}:value:I`);
+        shadow.fields.push(`${shadow.className}:value:I`);
+        const index = new HierarchyNavigation([
+            classData('Sibling', ['Parent']), classData('Parent'), classData('Child', ['Parent']),
+            classData('Shadow', ['Parent']), classData('Inherited', ['Shadow']),
+        ], [parent, shadow]);
+
+        expect(index.fieldReferenceKeys(toClassName('Child'), 'value', 'I')).toEqual([
+            'Child:value:I', 'Sibling:value:I', 'Parent:value:I',
         ]);
     });
 

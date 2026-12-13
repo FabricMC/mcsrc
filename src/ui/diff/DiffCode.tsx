@@ -1,12 +1,12 @@
 import { DiffEditor, useMonaco } from '@monaco-editor/react';
 import { useObservable } from '../../utils/UseObservable';
-import { getDiffChanges, getLeftDiff, getRightDiff } from '../../logic/Diff';
+import { diffChanges, leftDiffResult } from '../../logic/Diff';
 import { updateLineChanges } from '../../logic/LineChanges';
 import { useEffect, useRef, useState } from 'react';
 import { editor, Range } from 'monaco-editor';
-import { message, Spin } from "antd";
-import { LoadingOutlined } from '@ant-design/icons';
-import { isDecompiling } from "../../logic/Decompiler.ts";
+import { message } from "antd";
+import { DecompileSpinner } from '../DecompileSpinner';
+import { currentResult, isDecompiling } from "../../logic/Decompiler.ts";
 import { unifiedDiff } from '../../logic/Settings';
 import { selectedFile, selectedLines, diffSelectionSide } from '../../logic/State.ts';
 import { isDarkMode } from '../../logic/Browser';
@@ -17,15 +17,15 @@ import {
     type DiffDirection
 } from './DiffNavigation';
 import { classNameFromClassFilePath } from '../../utils/Names';
-import { createCopyPermalinkAction } from './DiffCodeContextActions.ts';
+import { createCopyPermalinkAction } from '../CodeContextActions';
 import { useT } from '../../i18n/I18n';
 
 const IS_ANDROID_CHROME = /Android/.test(navigator.userAgent) && /Chrome/.test(navigator.userAgent);
 
 const DiffCode = () => {
     const t = useT();
-    const leftResult = useObservable(getLeftDiff().result);
-    const rightResult = useObservable(getRightDiff().result);
+    const leftResult = useObservable(leftDiffResult);
+    const rightResult = useObservable(currentResult);
     const editorRef = useRef<editor.IStandaloneDiffEditor | null>(null);
     const modelsRef = useRef<editor.IDiffEditorModel | null>(null);
     const [diffEditor, setDiffEditor] = useState<editor.IStandaloneDiffEditor | null>(null);
@@ -34,7 +34,7 @@ const DiffCode = () => {
     const [editorsReady, setEditorsReady] = useState(false);
     const loading = useObservable(isDecompiling);
     const currentPath = useObservable(selectedFile);
-    const changes = useObservable(getDiffChanges());
+    const changes = useObservable(diffChanges);
     const currentClass = currentPath && classNameFromClassFilePath(currentPath);
     const changeState = currentPath && changes?.get(currentPath)?.state;
     const leftReady = !!currentClass && leftResult?.className === currentClass;
@@ -219,21 +219,7 @@ const DiffCode = () => {
     }, [isUnified, selectedLine?.line, selectionSide, messageApi, t]);
 
     return (
-        <Spin
-            indicator={<LoadingOutlined spin />}
-            size={"large"}
-            spinning={!!loading || !resultsReady || !diffEditor}
-            description={t('Decompiling...')}
-            styles={{
-                root: {
-                    height: '100%',
-                    color: 'white'
-                },
-                container: {
-                    height: '100%',
-                }
-            }}
-        >
+        <DecompileSpinner spinning={!!loading || !resultsReady || !diffEditor}>
             {contextHolder}
             {resultsReady && <DiffEditor
                 loading={null}
@@ -260,7 +246,7 @@ const DiffCode = () => {
                     selectOnLineNumbers: false // To avoid blue flash when selecting lines
                     //tabSize: 3,
                 }} />}
-        </Spin>
+        </DecompileSpinner>
     );
 };
 

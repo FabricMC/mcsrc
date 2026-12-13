@@ -1,10 +1,8 @@
 import { load } from "../../../java/build/generated/teavm/wasm-gc/mcsrc.wasm-runtime.js";
 import indexerWasm from '../../../java/build/generated/teavm/wasm-gc/mcsrc.wasm?url';
-import { openJar, type Jar } from "../../utils/Jar.js";
+import { openJarEntries, type Jar } from "../../utils/Jar.js";
 import type { ClassFilePath, ClassName } from "../../utils/Names.js";
 import { toArrayBuffer } from "../../utils/ArrayBuffer";
-
-const readAhead = 4;
 
 export type Class = ClassName;
 export type Method = `${ClassName}:${string}:${string}`;
@@ -30,7 +28,7 @@ export type MemberData = {
 
 export class JarIndexer {
     #indexerFunc: Indexer | null = null;
-    #jar: Jar | null = null;
+    #entries: Jar["entries"] | null = null;
 
     getIndexer = async (): Promise<Indexer> => {
         if (!this.#indexerFunc) {
@@ -45,40 +43,38 @@ export class JarIndexer {
         return this.#indexerFunc;
     };
 
-    setJar = async (name: string, blob: Blob | null) => {
-        if (!blob) {
-            this.#jar = null;
+    setJar = async (source: Blob | SharedArrayBuffer | null) => {
+        if (!source) {
+            this.#entries = null;
             return;
         }
 
-        this.#jar = await openJar(name, blob);
+        const [entries] = await Promise.all([openJarEntries(source), this.getIndexer()]);
+        this.#entries = entries;
     };
 
     indexBatch = async (classNames: ClassFilePath[]): Promise<void> => {
-        if (!this.#jar) {
+        const entries = this.#entries;
+        if (!entries) {
             throw new Error("Jar not set in worker");
         }
 
-        const currentJar = this.#jar; // Capture for closure
         const indexer = await this.getIndexer();
-        for (let start = 0; start < classNames.length; start += readAhead) {
-            const batch = classNames.slice(start, start + readAhead);
-            const classBytes = await Promise.all(batch.map(async className => {
-                const entry = currentJar.entries[className];
-                if (!entry) {
-                    throw new Error(`Class entry not found: ${className}`);
-                }
-                return entry.bytes();
-            }));
-            for (const bytes of classBytes) {
-                indexer.index(toArrayBuffer(bytes));
+        const classBytes = await Promise.all(classNames.map(className => {
+            const entry = entries[className];
+            if (!entry) {
+                throw new Error(`Class entry not found: ${className}`);
             }
+            return entry.bytes();
+        }));
+        for (const bytes of classBytes) {
+            indexer.index(toArrayBuffer(bytes));
         }
     };
 
-    getReference = async (key: ReferenceKey): Promise<[ReferenceString]> => {
+    getReferences = async (keys: ReferenceKey[]): Promise<ReferenceString[][]> => {
         const indexer = await this.getIndexer();
-        return indexer.getReference(key);
+        return keys.map(key => indexer.getReference(key));
     };
 
     getReferenceSize = async (): Promise<number> => {
@@ -103,20 +99,22 @@ export class JarIndexer {
 
     getMemberData = async (): Promise<MemberData[]> => {
         const indexer = await this.getIndexer();
-        const raw = indexer.getMemberData();
-        return raw.map(item => {
-            let parts = item.split("|");
-            return {
-                className: parts[0] as ClassName,
-                methods: parts[1] ? parts[1].split(",") as Method[] : [],
-                fields: parts[2] ? parts[2].split(",") as Field[] : [],
-                methodAccess: Object.fromEntries((parts[3] || "").split(",").filter(Boolean).map(value => {
+        return indexer.getMemberData().map(item => {
+            const [owner, methodList, fieldList, bridges] = item.split("|");
+            const methods: Method[] = [];
+            const methodAccess: Record<string, number> = {};
+            if (methodList) {
+                for (const value of methodList.split(",")) {
                     const separator = value.lastIndexOf(":");
-                    return [value.slice(0, separator), Number(value.slice(separator + 1))];
-                })),
-                methodBridges: Object.fromEntries((parts[4] || "").split(",").filter(Boolean).map(value => value.split("=")))
+                    const key = `${owner}:${value.slice(0, separator)}` as Method;
+                    methods.push(key);
+                    methodAccess[key] = Number(value.slice(separator + 1));
+                }
             }
-        })
+            const fields = fieldList ? fieldList.split(",").map(field => `${owner}:${field}` as Field) : [];
+            const methodBridges = bridges ? Object.fromEntries(bridges.split(",").map(pair => pair.split("="))) : {};
+            return { className: owner as ClassName, methods, fields, methodAccess, methodBridges };
+        });
     };
 }
 
@@ -125,7 +123,7 @@ interface Indexer {
     loadUnpickDefinitions(definitions: string[], source: (name: string) => Promise<ArrayBuffer | null>): Promise<void>;
     applyUnpick(data: ArrayBuffer): Promise<Int8Array>;
     index(data: ArrayBufferLike): void;
-    getReference(key: ReferenceKey): [ReferenceString];
+    getReference(key: ReferenceKey): ReferenceString[];
     getReferenceSize(): number;
     getBytecode(classData: ArrayBufferLike[]): string;
     getClassData(): ClassDataString[];

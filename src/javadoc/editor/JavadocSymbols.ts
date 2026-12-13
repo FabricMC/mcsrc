@@ -30,8 +30,13 @@ export function displayName(className: ClassName): string {
     return sourceName(className).slice(packageName(className).length);
 }
 
-export function completionName(className: ClassName): string {
-    return packageName(className) === 'java/lang/' ? displayName(className) : sourceName(className);
+export function shortType(type: string): string {
+    return type.replace(/(?:[\p{ID_Continue}$]+\.)+[\p{ID_Continue}$]+/gu, name => {
+        // Keep enclosing types in source names such as java.util.Map.Entry.
+        const classStart = name.search(/\p{Lu}/u);
+        const separator = name.lastIndexOf('.', classStart < 0 ? name.length : classStart);
+        return name.slice(separator + 1).replaceAll('$', '.');
+    });
 }
 
 export function isSuggestibleClass(className: ClassName): boolean {
@@ -96,11 +101,7 @@ export class JavadocSymbols {
         if (packageName(className) === packageName(this.owner)) {
             return 1;
         }
-        const classPackage = packageName(className).replaceAll('/', '.').replace(/\.$/, '');
-        if (classPackage === 'java.lang') {
-            return 2;
-        }
-        return 3;
+        return 2;
     }
 
     resolveClass(reference: string, requireJarClass = true): ClassName | undefined {
@@ -266,10 +267,9 @@ export class JavadocSymbols {
                 return sourceName(toClassName(className.slice(enclosing.length + 1)));
             }
         }
-        const classPackage = packageName(className).replaceAll('/', '.').replace(/\.$/, '');
-        if (classPackage === packageName(this.owner).replaceAll('/', '.').replace(/\.$/, '')
-            || classPackage === 'java.lang') {
-            return sourceName(toClassName(className.slice(packageName(className).length)));
+        // Existing documentation can refer to implicitly imported classes by their short name.
+        if (packageName(className) === packageName(this.owner) || packageName(className) === 'java/lang/') {
+            return displayName(className);
         }
         return fullName;
     }

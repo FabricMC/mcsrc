@@ -6,31 +6,16 @@ import { currentResult, isDecompiling } from '../logic/Decompiler';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { editor, Range } from "monaco-editor";
 import { isDarkMode, isThin } from '../logic/Browser';
-import { classesList } from '../logic/JarFile';
+import { classPaths } from '../logic/JarFile';
 import { CodeTab, getOpenTab } from '../logic/tabs';
-import { message, Spin } from 'antd';
-import { LoadingOutlined } from '@ant-design/icons';
+import { message } from 'antd';
+import { DecompileSpinner } from './DecompileSpinner';
 import { getTokenLocation } from '../logic/Tokens';
 import { getNextJumpToken, nextReferenceNavigation } from '../logic/FindAllReferences';
 import { setupJavaBytecodeLanguage } from '../utils/JavaBytecode';
 import { activeJavadocFile } from '../javadoc/Javadoc';
-import { selectedInheritanceClassName } from '../logic/Inheritance';
 import { createHoverProvider } from './CodeHoverProvider';
-import { findTokenAtPosition } from './CodeUtils';
-import {
-    IS_DEFINITION_CONTEXT_KEY_NAME,
-    createCopyAwAction,
-    createCopyAtAction,
-    createCopyMixinAction,
-    createCopyQualifiedNameAction,
-    createFindAllReferencesAction,
-    createViewInheritanceAction,
-    createCopyPermalinkAction,
-    createCopySymbolPermalinkAction,
-    createCopyUnpickTargetAction,
-    createCopyUnpickScopeAction,
-    installSymbolContextKeys
-} from './CodeContextActions';
+import { installCodeActions } from './CodeContextActions';
 import {
     clearTokenJump,
     createDefinitionProvider,
@@ -40,9 +25,8 @@ import {
     pendingTokenJump
 } from './CodeExtensions';
 import { bytecode } from '../logic/Settings';
-import { selectedFile, diffView, openTabs, selectedLines, initialSymbol, tabHistory, referencesQuery, mobileDrawerOpen } from '../logic/State';
+import { selectedFile, diffView, openTabs, selectedLines, initialSymbol, tabHistory } from '../logic/State';
 import { toClassFilePath, toClassName } from '../utils/Names';
-import { useT } from '../i18n/I18n';
 
 const JavadocCode = lazy(() => import('../javadoc/JavadocCode'));
 const IS_ANDROID_CHROME = /Android/.test(navigator.userAgent) && /Chrome/.test(navigator.userAgent);
@@ -51,7 +35,7 @@ const Code = () => {
     const monaco = useMonaco();
 
     const decompileResult = useObservable(currentResult);
-    const classList = useObservable(classesList);
+    const classes = useObservable(classPaths);
     const [codeEditor, setCodeEditor] = useState<editor.IStandaloneCodeEditor | null>(null);
     const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null);
     const hideMinimap = useObservable(isThin);
@@ -65,12 +49,10 @@ const Code = () => {
     const decorationsCollectionRef = useRef<editor.IEditorDecorationsCollection | null>(null);
     const lineHighlightRef = useRef<editor.IEditorDecorationsCollection | null>(null);
     const decompileResultRef = useRef(decompileResult);
-    const classListRef = useRef(classList);
     const selectedLineRef = useRef(selectedLine);
     const initialSymbolRef = useRef(initialSymbol);
 
     const [messageApi, contextHolder] = message.useMessage();
-    const t = useT();
 
     const [resetViewTrigger, setResetViewTrigger] = useState(false);
 
@@ -82,7 +64,7 @@ const Code = () => {
             const decorations = decompileResult.tokens.map(token => {
                 const startPos = model.getPositionAt(token.start);
                 const endPos = model.getPositionAt(token.start + token.length);
-                const canGoTo = !token.declaration && classList && classList.includes(toClassFilePath(token.className));
+                const canGoTo = !token.declaration && classes?.has(toClassFilePath(token.className));
 
                 return {
                     range: new Range(startPos.lineNumber, startPos.column, endPos.lineNumber, endPos.column),
@@ -97,11 +79,9 @@ const Code = () => {
         }
     }
 
-    // Keep refs updated
     useEffect(() => {
         decompileResultRef.current = decompileResult;
-        classListRef.current = classList;
-    }, [decompileResult, classList]);
+    }, [decompileResult]);
 
     useEffect(() => {
         if (!monaco) return;
@@ -111,16 +91,14 @@ const Code = () => {
     useEffect(() => {
         if (!monaco) return;
         if (!editorRef.current) return;
-        const editor = editorRef.current;
-
         const definitionProvider = monaco.languages.registerDefinitionProvider(
             "java",
-            createDefinitionProvider(decompileResultRef, classListRef)
+            createDefinitionProvider(decompileResultRef, classes)
         );
 
         const hoverProvider = monaco.languages.registerHoverProvider(
             "java",
-            createHoverProvider(editorRef, decompileResultRef, classListRef)
+            createHoverProvider(editorRef, decompileResultRef)
         );
 
         const editorOpener = monaco.editor.registerEditorOpener(
@@ -132,72 +110,21 @@ const Code = () => {
             createFoldingRangeProvider(monaco)
         );
 
-        const copyLink = monaco.editor.addEditorAction(createCopyPermalinkAction(messageApi));
-        const copyMethodLink = monaco.editor.addEditorAction(createCopySymbolPermalinkAction(decompileResultRef, classListRef, messageApi, 'method'));
-        const copyFieldLink = monaco.editor.addEditorAction(createCopySymbolPermalinkAction(decompileResultRef, classListRef, messageApi, 'field'));
-
-        const copyAw = monaco.editor.addEditorAction(
-            createCopyAwAction(decompileResultRef, classListRef, messageApi)
-        );
-
-        const copyAt = monaco.editor.addEditorAction(
-            createCopyAtAction(decompileResultRef, classListRef, messageApi)
-        );
-
-        const copyMixin = monaco.editor.addEditorAction(
-            createCopyMixinAction(decompileResultRef, classListRef, messageApi)
-        );
-
-        const copyQualifiedName = monaco.editor.addEditorAction(
-            createCopyQualifiedNameAction(decompileResultRef, classListRef, messageApi)
-        );
-        
-        const copyUnpickTarget = monaco.editor.addEditorAction(
-            createCopyUnpickTargetAction(decompileResultRef, classListRef, messageApi)
-        );
-        
-        const copyUnpickScope = monaco.editor.addEditorAction(
-            createCopyUnpickScopeAction(decompileResultRef, classListRef, messageApi)
-        );
-
-        const viewAllReferences = monaco.editor.addEditorAction(
-            createFindAllReferencesAction(decompileResultRef, classListRef, messageApi, (value) => {
-                mobileDrawerOpen.next(true);
-                referencesQuery.next(value);
-            })
-        );
-
-        const viewInheritance = monaco.editor.addEditorAction(
-            createViewInheritanceAction(decompileResultRef, classListRef, messageApi, (value) => selectedInheritanceClassName.next(value))
-        );
-
         const bytecode = setupJavaBytecodeLanguage(monaco);
 
         return () => {
-            // Dispose in the oppsite order
             bytecode.dispose();
-            viewInheritance.dispose();
-            viewAllReferences.dispose();
-            copyUnpickScope.dispose();
-            copyUnpickTarget.dispose();
-            copyQualifiedName.dispose();
-            copyMixin.dispose();
-            copyAt.dispose();
-            copyAw.dispose();
-            copyFieldLink.dispose();
-            copyMethodLink.dispose();
-            copyLink.dispose();
             foldingRange.dispose();
             editorOpener.dispose();
             hoverProvider.dispose();
             definitionProvider.dispose();
         };
-    }, [monaco, decompileResult, classList, resetViewTrigger, messageApi]);
+    }, [monaco, decompileResult, classes, resetViewTrigger]);
 
     useEffect(() => {
         if (!codeEditor) return;
-        return installSymbolContextKeys(codeEditor, decompileResultRef, classListRef);
-    }, [codeEditor, decompileResult, classList]);
+        return installCodeActions(codeEditor, decompileResult, classes, messageApi);
+    }, [codeEditor, decompileResult, classes, messageApi]);
 
     // Scroll to top when source changes, or to specific line if specified
     useEffect(() => {
@@ -402,21 +329,7 @@ const Code = () => {
     }, [editorRef.current, selectedLines]);
 
     return (
-        <Spin
-            indicator={<LoadingOutlined spin />}
-            size={"large"}
-            spinning={!!decompiling}
-            description={t('Decompiling...')}
-            styles={{
-                root: {
-                    height: '100%',
-                    color: 'white'
-                },
-                container: {
-                    height: '100%',
-                }
-            }}
-        >
+        <DecompileSpinner spinning={!!decompiling}>
             {contextHolder}
             {javadocFile && codeEditor && decompileResult?.language === 'java' && (
                 <Suspense fallback={null}>
@@ -446,17 +359,8 @@ const Code = () => {
                 onMount={(codeEditor) => {
                     editorRef.current = codeEditor;
                     setCodeEditor(codeEditor);
-
-                    // Update context key when cursor position changes
-                    // We use this to know when to show the options to copy AW/Mixin strings
-                    const isDefinitionContextKey = codeEditor.createContextKey<boolean>(IS_DEFINITION_CONTEXT_KEY_NAME, false);
-                    codeEditor.onDidChangeCursorPosition((e) => {
-                        const token = findTokenAtPosition(codeEditor, decompileResultRef.current, classListRef.current);
-                        const validToken = token != null && (token.type == "class" || token.type == "method" || token.type == "field");
-                        isDefinitionContextKey.set(validToken);
-                    });
                 }} />
-        </Spin>
+        </DecompileSpinner>
     );
 };
 

@@ -1,8 +1,8 @@
-import { ReactFlow, type Node, type Edge, Background, useReactFlow, ReactFlowProvider, applyNodeChanges } from "@xyflow/react";
+import { ReactFlow, type Node, type Edge, Background, useReactFlow, ReactFlowProvider } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { ClassNode } from "../../logic/Inheritance";
 import { isInterface, isAbstract } from "../../utils/Classfile";
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useMemo } from "react";
 import dagre from "dagre";
 import { InheritanceViewTab, openCodeTab } from "../../logic/tabs";
 import { toClassFilePath, toClassName } from "../../utils/Names";
@@ -171,26 +171,16 @@ function buildGraphData(classNode: ClassNode): { nodes: Node[]; edges: Edge[]; }
 const InheritanceGraphInner = ({ tab, data }: { tab: InheritanceViewTab; data: ClassNode; }) => {
     const { getViewport, setViewport, fitView } = useReactFlow();
 
-    // init once
-    if (!tab.innerTabs.graph.initialized && data) {
-        const { nodes, edges } = buildGraphData(data);
-
-        tab.innerTabs.graph.nodes = nodes;
-        tab.innerTabs.graph.edges = edges;
-        tab.innerTabs.graph.initialized = true;
-    }
-
-    const nodes = tab.innerTabs.graph.nodes;
-    const edges = tab.innerTabs.graph.edges;
+    const { nodes, edges } = useMemo(() => buildGraphData(data), [data]);
 
     const onMoveEnd = (e: MouseEvent | TouchEvent | null) => {
         // If the move is not user-initiated, e is null
         if (e == null) return;
-        tab.innerTabs.graph.viewport = getViewport();
+        tab.viewport = getViewport();
     };
 
     useLayoutEffect(() => {
-        const viewport = tab.innerTabs.graph.viewport;
+        const viewport = tab.viewport;
 
         if (viewport) {
             setViewport(viewport, { duration: 0 });
@@ -206,7 +196,7 @@ const InheritanceGraphInner = ({ tab, data }: { tab: InheritanceViewTab; data: C
             nodesConnectable={false}
             onNodeClick={(_, { id }) => openCodeTab(toClassFilePath(toClassName(id)))}
             onMoveEnd={onMoveEnd}
-            defaultViewport={tab.innerTabs.graph.viewport}
+            defaultViewport={tab.viewport}
             proOptions={{ hideAttribution: true }}
         >
             <Background />
