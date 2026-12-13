@@ -13,6 +13,16 @@ import { t, type MessageKey } from "../i18n/I18n";
 type MessageApi = { error: (msg: string) => void; success: (msg: string) => void };
 const symbolType = "mcsrcSymbolType";
 
+/** 每个复制动作对应的成功提示字典 key，保持默认英文输出与 e2e 断言一致。 */
+const copySuccessMessageKey: Record<string, MessageKey> = {
+    copy_aw: "Copied Class Tweaker entry to clipboard.",
+    copy_at: "Copied Access Transformer entry to clipboard.",
+    copy_mixin: "Copied Mixin target to clipboard.",
+    copy_qualified_name: "Copied Qualified Name to clipboard.",
+    copy_unpick_target: "Copied Unpick target to clipboard.",
+    copy_unpick_scope: "Copied Unpick scope to clipboard."
+};
+
 export function installCodeActions(
     codeEditor: editor.IStandaloneCodeEditor,
     result: DecompileResult | undefined,
@@ -47,7 +57,7 @@ export function installCodeActions(
                 const symbol = getSymbol();
                 if (!symbol) return;
                 await navigator.clipboard.writeText(action.format(symbol));
-                messageApi.success(t("Copied to clipboard."));
+                messageApi.success(t(copySuccessMessageKey[action.id] ?? "Copied to clipboard."));
             }
         })),
         {

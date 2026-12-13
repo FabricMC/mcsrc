@@ -8,6 +8,16 @@ import { requestTokenJump } from "./CodeExtensions";
 import { copyActions, findReferences, viewInheritance, type JavaSymbol } from "../logic/SymbolActions";
 import { t, type MessageKey } from "../i18n/I18n";
 
+/** 每个复制动作对应的成功提示字典 key，保持默认英文输出与 e2e 断言一致。 */
+const copySuccessMessageKey: Record<string, MessageKey> = {
+    copy_aw: "Copied Class Tweaker entry to clipboard.",
+    copy_at: "Copied Access Transformer entry to clipboard.",
+    copy_mixin: "Copied Mixin target to clipboard.",
+    copy_qualified_name: "Copied Qualified Name to clipboard.",
+    copy_unpick_target: "Copied Unpick target to clipboard.",
+    copy_unpick_scope: "Copied Unpick scope to clipboard."
+};
+
 function getSearchResultToken(item: SearchResult): JavaSymbol {
     if (item.type === "classes") {
         return { type: "class", className: toClassName(item.value) };
@@ -33,7 +43,7 @@ function getMenuItems(symbol: JavaSymbol): MenuProps["items"] {
             disabled: action.types && !action.types.includes(symbol.type),
             onClick: async () => {
                 await navigator.clipboard.writeText(action.format(symbol));
-                message.success(t("Copied to clipboard."));
+                message.success(t(copySuccessMessageKey[action.id] ?? "Copied to clipboard."));
             }
         }))
     ];
