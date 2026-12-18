@@ -76,6 +76,58 @@ function formatColorPreview(rgba: { r: number; g: number; b: number; a: number; 
     return `<span style="color:${hexColor};">rgba(${r}, ${g}, ${b}, ${alpha})</span>`;
 }
 
+const PRINTABLE_CHAR_RE = /^[\p{L}\p{N}\p{P}\p{S}]$/u;
+
+export function formatCharLiteral(value: number): string | null {
+    if (!Number.isInteger(value) || value < 0x20 || value > 0xFFFF) {
+        return null;
+    }
+
+    const ch = String.fromCharCode(value);
+    if (value !== 0x20 && !PRINTABLE_CHAR_RE.test(ch)) {
+        return null;
+    }
+
+    if (ch === '\'') return "'\\''";
+    if (ch === '\\') return "'\\\\'";
+    return `'${ch}'`;
+}
+
+export function formatIntegerHover(value: number): string {
+    let hoverText = `**Integer Literal**\n\n`;
+    hoverText += `**Decimal:** \`${value}\`\n\n`;
+
+    // Show hex representation
+    if (value >= 0) {
+        hoverText += `**Hex:** \`0x${value.toString(16).toUpperCase()}\`\n\n`;
+    } else {
+        // For negative numbers, show both signed and unsigned interpretations
+        const unsigned = value >>> 0; // Convert to unsigned 32-bit
+        hoverText += `**Hex (signed):** \`-0x${(-value).toString(16).toUpperCase()}\`\n\n`;
+        hoverText += `**Hex (unsigned 32-bit):** \`0x${unsigned.toString(16).toUpperCase()}\`\n\n`;
+    }
+
+    const charLiteral = formatCharLiteral(value);
+    if (charLiteral !== null) {
+        const formattedChar = charLiteral.includes('`') ? `\`\` ${charLiteral} \`\`` : `\`${charLiteral}\``;
+        hoverText += `**Char:** ${formattedChar}\n\n`;
+    }
+
+    // Show color preview for values that could be colors
+    // Typically ARGB format in Java, show if value fits in 32 bits
+    if (value >= 0 && value <= 0xFFFFFFFF) {
+        const rgba = intToRGBA(value);
+        hoverText += `**Color (ARGB):** ${formatColorPreview(rgba)}`;
+    } else if (value < 0 && value >= -0x80000000) {
+        // Negative values as unsigned 32-bit
+        const unsigned = value >>> 0;
+        const rgba = intToRGBA(unsigned);
+        hoverText += `**Color (ARGB):** ${formatColorPreview(rgba)}`;
+    }
+
+    return hoverText;
+}
+
 export function createHoverProvider(
     editorRef: { current: editor.ICodeEditor | null },
     decompileResultRef: { current: DecompileResult | undefined }
@@ -154,34 +206,8 @@ export function createHoverProvider(
             const contents: IMarkdownString[] = [];
             const { value } = literal;
 
-            // Build hover content
-            let hoverText = `**Integer Literal**\n\n`;
-            hoverText += `**Decimal:** \`${value}\`\n\n`;
-
-            // Show hex representation
-            if (value >= 0) {
-                hoverText += `**Hex:** \`0x${value.toString(16).toUpperCase()}\`\n\n`;
-            } else {
-                // For negative numbers, show both signed and unsigned interpretations
-                const unsigned = value >>> 0; // Convert to unsigned 32-bit
-                hoverText += `**Hex (signed):** \`-0x${(-value).toString(16).toUpperCase()}\`\n\n`;
-                hoverText += `**Hex (unsigned 32-bit):** \`0x${unsigned.toString(16).toUpperCase()}\`\n\n`;
-            }
-
-            // Show color preview for values that could be colors
-            // Typically ARGB format in Java, show if value fits in 32 bits
-            if (value >= 0 && value <= 0xFFFFFFFF) {
-                const rgba = intToRGBA(value);
-                hoverText += `**Color (ARGB):** ${formatColorPreview(rgba)}`;
-            } else if (value < 0 && value >= -0x80000000) {
-                // Negative values as unsigned 32-bit
-                const unsigned = value >>> 0;
-                const rgba = intToRGBA(unsigned);
-                hoverText += `**Color (ARGB):** ${formatColorPreview(rgba)}`;
-            }
-
             contents.push({
-                value: hoverText,
+                value: formatIntegerHover(value),
                 supportHtml: true,
                 isTrusted: true
             });
