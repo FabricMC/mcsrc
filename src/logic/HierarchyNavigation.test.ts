@@ -132,6 +132,29 @@ describe('Hierarchy navigation', () => {
         expect(index.methodHierarchy(toClassName('Child'), 'run', '(I)V')).toEqual(['Child:run:(I)V']);
     });
 
+    it('finds inherited static calls through subclasses until a declaration hides the method', () => {
+        const protectedStatic = 0x0004 | 0x0008;
+        const index = new HierarchyNavigation([
+            classData('Parent'),
+            { ...classData('Child'), superName: toClassName('Parent') },
+            { ...classData('Sibling'), superName: toClassName('Parent') },
+            { ...classData('Hidden'), superName: toClassName('Child') },
+        ], [memberData('Parent', '()V', protectedStatic), memberData('Hidden', '()V', protectedStatic)]);
+
+        expect(index.methodHierarchy(toClassName('Parent'), 'run', '()V')).toEqual([
+            'Parent:run:()V', 'Child:run:()V', 'Sibling:run:()V',
+        ]);
+    });
+
+    it('does not inherit static interface methods', () => {
+        const index = new HierarchyNavigation([
+            { ...classData('Interface'), accessFlags: 0x0200 },
+            classData('Implementation', ['Interface']),
+        ], [memberData('Interface', '()V', 0x0009)]);
+
+        expect(index.methodHierarchy(toClassName('Interface'), 'run', '()V')).toEqual(['Interface:run:()V']);
+    });
+
     it('keeps static and private declarations out of an override family', () => {
         for (const access of [2, 8]) {
             const index = new HierarchyNavigation(classes, [memberData('Parent'), memberData('Child', '()V', access)]);

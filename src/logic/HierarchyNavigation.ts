@@ -59,7 +59,7 @@ export class HierarchyNavigation {
             for (const key of data.methods) {
                 const [, name, descriptor] = key.split(':');
                 const access = data.methodAccess[key];
-                if (access === undefined || name.startsWith('<') || (access & (PRIVATE | STATIC)) !== 0) {
+                if (access === undefined || name.startsWith('<') || (access & PRIVATE) !== 0) {
                     continue;
                 }
                 const method: MethodDeclaration = {
@@ -119,6 +119,7 @@ export class HierarchyNavigation {
     }
 
     private overrides(child: MethodDeclaration, parent: MethodDeclaration): boolean {
+        if ((child.access & STATIC) !== 0 || (parent.access & STATIC) !== 0) return false;
         if (child.name !== parent.name || (parent.access & FINAL) !== 0) return false;
         if ((parent.access & PUBLIC_OR_PROTECTED) === 0) {
             const parentPackage = parent.className.slice(0, parent.className.lastIndexOf('/'));
@@ -219,16 +220,15 @@ export class HierarchyNavigation {
     private resolveMethod(className: ClassName, name: string, descriptor: string): MethodDeclaration | undefined {
         for (const owner of [className, ...this.ancestorNames(className)]) {
             const key: Method = `${owner}:${name}:${descriptor}`;
-            if (this.methodAccess.get(owner)?.[key] !== undefined) {
-                const method = this.methods.get(owner)?.find(method => method.name === name && method.descriptor === descriptor);
-                if (!method) return undefined;
-                if (owner !== className && (method.access & PUBLIC_OR_PROTECTED) === 0) {
-                    const ownerPackage = owner.slice(0, owner.lastIndexOf('/'));
-                    const childPackage = className.slice(0, className.lastIndexOf('/'));
-                    if (ownerPackage !== childPackage) return undefined;
-                }
-                return method;
+            const access = this.methodAccess.get(owner)?.[key];
+            if (access === undefined) continue;
+            if (owner !== className && (access & STATIC) !== 0 && this.isInterfaceClass(owner)) continue;
+            if (owner !== className && (access & PUBLIC_OR_PROTECTED) === 0) {
+                const ownerPackage = owner.slice(0, owner.lastIndexOf('/'));
+                const childPackage = className.slice(0, className.lastIndexOf('/'));
+                if (ownerPackage !== childPackage) return undefined;
             }
+            return this.methods.get(owner)?.find(method => method.name === name && method.descriptor === descriptor);
         }
         return undefined;
     }
