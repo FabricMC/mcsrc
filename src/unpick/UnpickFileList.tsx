@@ -179,24 +179,27 @@ export function UnpickFileList({
                     </Space.Compact>
                 )}
                 {sidebarOpen && (
-                    <Tree.DirectoryTree
-                        aria-label="Unpick files"
-                        showLine
-                        motion={0}
-                        switcherIcon={({ expanded }) => (
-                            <CaretDownFilled className={expanded ? "file-tree-switcher-icon" : "file-tree-switcher-icon file-tree-switcher-icon-collapsed"} />
-                        )}
-                        expandAction="doubleClick"
-                        disabled={busy}
-                        treeData={children.get("")}
-                        expandedKeys={expandedKeys}
-                        onExpand={setExpandedKeys}
-                        selectedKeys={selectedPath ? [selectedPath] : []}
-                        onSelect={([key]) => {
-                            if (typeof key === "string") selectEntry(key);
-                        }}
-                        styles={{ itemIcon: { position: "relative", flexShrink: 0 }, itemTitle: { flex: 1 } }}
-                    />
+                    <div style={{ overflow: "auto" }}>
+                        <Tree.DirectoryTree
+                            aria-label="Unpick files"
+                            style={{ minWidth: "max-content" }}
+                            showLine
+                            motion={0}
+                            switcherIcon={({ expanded }) => (
+                                <CaretDownFilled className={expanded ? "file-tree-switcher-icon" : "file-tree-switcher-icon file-tree-switcher-icon-collapsed"} />
+                            )}
+                            expandAction="doubleClick"
+                            disabled={busy}
+                            treeData={children.get("")}
+                            expandedKeys={expandedKeys}
+                            onExpand={setExpandedKeys}
+                            selectedKeys={selectedPath ? [selectedPath] : []}
+                            onSelect={([key]) => {
+                                if (typeof key === "string") selectEntry(key);
+                            }}
+                            styles={{ itemIcon: { position: "relative", flexShrink: 0 }, itemTitle: { flex: 1 } }}
+                        />
+                    </div>
                 )}
             </Flex>
         </>
