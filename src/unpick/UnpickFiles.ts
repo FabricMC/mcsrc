@@ -33,7 +33,7 @@ export async function renameUnpickFile(
     try {
         await changeUnpickFile(root, path, previous, undefined);
     } catch (error) {
-        await parent.removeEntry(entryName(target)).catch(() => {});
+        await changeUnpickFile(root, target, previous, undefined).catch(() => {});
         throw error;
     }
 }

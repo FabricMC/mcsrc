@@ -10,7 +10,7 @@ import { minecraftJar, type MinecraftJar } from "../logic/MinecraftApi";
 import { selectedMinecraftVersion } from "../logic/State";
 import { useObservable } from "../utils/UseObservable";
 import { validateUnpickDefinitions, type UnpickDefinition } from "./UnpickDefinitions";
-import { changeUnpickFile, parentPath, readUnpickFiles, renameUnpickFile } from "./UnpickFiles";
+import { changeUnpickFile, entryName, parentPath, readUnpickFiles, renameUnpickFile } from "./UnpickFiles";
 import { useUnpickMethodWarnings } from "./UnpickMethodWarnings";
 import { useUnpickSymbolCompletion } from "./useUnpickSymbolCompletion";
 
@@ -32,6 +32,16 @@ interface NameEdit {
     kind: "file" | "directory";
     name: string;
     originalPath?: string;
+}
+
+function validatedName(edit: NameEdit) {
+    const isFile = edit.kind === "file";
+    const input = edit.name.trim();
+    const baseName = isFile ? input.replace(/\.unpick$/, "") : input;
+    if (!baseName || baseName === "." || baseName === ".." || /[/\\:\0]/.test(baseName)) {
+        throw new Error(isFile ? "Enter a valid file name." : "Enter a valid folder name.");
+    }
+    return isFile ? baseName + ".unpick" : baseName;
 }
 
 function syntaxMarkers(
@@ -228,42 +238,47 @@ export function useUnpickEditor(source: JavadocDirectorySource, directory: FileS
         }));
     };
 
+    const saveFile = async (path: string, originalPath?: string) => {
+        const nextContents = new Map(savedContents.value);
+        const content = originalPath ? nextContents.get(originalPath) : "unpick v4\n";
+        if (content === undefined || (originalPath && failedWrites.value.has(originalPath))) {
+            throw new Error("Save or discard unsaved changes first.");
+        }
+        if (originalPath) {
+            await renameUnpickFile(directory, originalPath, path, content);
+            nextContents.delete(originalPath);
+        } else {
+            await changeUnpickFile(directory, path, undefined, content);
+        }
+        nextContents.set(path, content);
+        savedContents.next(nextContents);
+        setFiles(files => [...files.filter(file => file.path !== originalPath), { path, content }]
+            .sort((a, b) => a.path.localeCompare(b.path)));
+        setSelectedPath(path);
+        setNameEdit(undefined);
+        await validate();
+    };
+
+    const moveFile = (originalPath: string, destination: string) => run(async () => {
+        const name = entryName(originalPath);
+        const path = destination ? destination + "/" + name : name;
+        await saveFile(path, originalPath);
+    });
+
     const submitName = () => {
         if (!nameEdit) return;
         run(async () => {
-            const { kind, originalPath } = nameEdit;
-            const isFile = kind === "file";
-            const input = nameEdit.name.trim();
-            const baseName = isFile ? input.replace(/\.unpick$/, "") : input;
-            if (!baseName || baseName === "." || baseName === ".." || /[/\\:\0]/.test(baseName)) {
-                throw new Error(isFile ? "Enter a valid file name." : "Enter a valid folder name.");
-            }
-            const name = isFile ? baseName + ".unpick" : baseName;
+            const name = validatedName(nameEdit);
             const path = folder ? folder + "/" + name : name;
-            if (!isFile) {
+            if (nameEdit.kind === "directory") {
                 const parent = await getDirectory(directory, folder);
                 await parent.getDirectoryHandle(name, { create: true });
                 setDirectories(folders => folders.includes(path) ? folders : [...folders, path]);
-            } else if (path !== originalPath) {
-                const nextContents = new Map(savedContents.value);
-                const content = originalPath ? nextContents.get(originalPath) : "unpick v4\n";
-                if (content === undefined || (originalPath && failedWrites.value.has(originalPath))) {
-                    throw new Error("Save or discard unsaved changes first.");
-                }
-                if (originalPath) {
-                    await renameUnpickFile(directory, originalPath, path, content);
-                    nextContents.delete(originalPath);
-                } else {
-                    await changeUnpickFile(directory, path, undefined, content);
-                }
-                nextContents.set(path, content);
-                savedContents.next(nextContents);
-                setFiles(files => [...files.filter(file => file.path !== originalPath), { path, content }]
-                    .sort((a, b) => a.path.localeCompare(b.path)));
+                setSelectedPath(path);
+            } else if (path !== nameEdit.originalPath) {
+                return saveFile(path, nameEdit.originalPath);
             }
-            setSelectedPath(path);
             setNameEdit(undefined);
-            if (isFile && path !== originalPath) await validate();
         });
     };
 
@@ -308,6 +323,7 @@ export function useUnpickEditor(source: JavadocDirectorySource, directory: FileS
         discardDrafts,
         saveEdit,
         submitName,
+        moveFile,
         deleteFile,
     };
 }

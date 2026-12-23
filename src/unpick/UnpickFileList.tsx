@@ -1,13 +1,23 @@
-import { CaretDownFilled, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, FolderAddOutlined, MenuFoldOutlined, MenuUnfoldOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icons";
-import { Badge, Button, Dropdown, Flex, Input, Modal, Space, Tooltip, Tree, theme, type TreeDataNode } from "antd";
+import { CaretDownFilled, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, FolderAddOutlined, FolderOpenOutlined, MenuFoldOutlined, MenuUnfoldOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icons";
+import { Badge, Button, Dropdown, Flex, Input, Modal, Space, Tooltip, Tree, theme } from "antd";
 import { useEffect, useState, type Key } from "react";
+import { MoveUnpickFileModal } from "./MoveUnpickFileModal";
+import { folderTree } from "./UnpickFolderTree";
 import { entryName, parentPath } from "./UnpickFiles";
 import type { useUnpickEditor } from "./useUnpickEditor";
 
 type UnpickFileListProps = Pick<ReturnType<typeof useUnpickEditor>,
     "busy" | "files" | "folders" | "selectedPath" | "nameEdit" | "setNameEdit" |
-    "selectEntry" | "refresh" | "submitName" | "deleteFile"
+    "selectEntry" | "refresh" | "submitName" | "moveFile" | "deleteFile"
 >;
+
+function parentFolders(path: string) {
+    const parents: string[] = [];
+    for (let parent = parentPath(path); parent; parent = parentPath(parent)) {
+        parents.push(parent);
+    }
+    return parents;
+}
 
 export function UnpickFileList({
     busy,
@@ -19,52 +29,51 @@ export function UnpickFileList({
     selectEntry,
     refresh,
     submitName,
+    moveFile,
     deleteFile,
 }: UnpickFileListProps) {
     const [sidebarOpen, setSidebarOpen] = useState(true);
+    const [search, setSearch] = useState("");
+    const [searchExpandedKeys, setSearchExpandedKeys] = useState<Key[]>();
     const [expandedKeys, setExpandedKeys] = useState<Key[]>([]);
+    const [movePath, setMovePath] = useState<string>();
     const [modal, modalContext] = Modal.useModal();
     const { token } = theme.useToken();
 
     useEffect(() => {
-        const parents: string[] = [];
-        for (let parent = parentPath(selectedPath ?? ""); parent; parent = parentPath(parent)) {
-            parents.push(parent);
-        }
+        const parents = parentFolders(selectedPath ?? "");
         setExpandedKeys(keys => parents.every(path => keys.includes(path)) ? keys : [...new Set([...keys, ...parents])]);
     }, [selectedPath]);
 
-    const children = new Map<string, TreeDataNode[]>([["", []]]);
-    for (const path of folders) {
-        children.set(path, []);
+    const query = search.trim().toLowerCase();
+    const visibleFiles = query ? files.filter(file => file.path.toLowerCase().includes(query)) : files;
+    let visibleFolders = folders;
+    if (query) {
+        const ancestors = new Set(visibleFiles.flatMap(file => parentFolders(file.path)));
+        visibleFolders = folders.filter(path => ancestors.has(path));
     }
-    for (const path of folders) {
-        children.get(parentPath(path))?.push({
-            key: path,
-            title: (
-                <Dropdown
-                    disabled={busy}
-                    trigger={["contextMenu"]}
-                    menu={{
-                        "aria-label": path,
-                        items: [
-                            { key: "directory", label: "New folder", icon: <FolderAddOutlined /> },
-                            { key: "file", label: "New file", icon: <PlusOutlined /> },
-                        ],
-                        onClick: ({ key, domEvent }) => {
-                            domEvent.stopPropagation();
-                            selectEntry(path);
-                            setNameEdit({ kind: key === "directory" ? "directory" : "file", name: "" });
-                        },
-                    }}
-                >
-                    <span title={path} style={{ display: "block" }}>{entryName(path)}</span>
-                </Dropdown>
-            ),
-            children: children.get(path),
-        });
-    }
-    for (const file of files) {
+
+    const children = folderTree(visibleFolders, path => (
+        <Dropdown
+            disabled={busy}
+            trigger={["contextMenu"]}
+            menu={{
+                "aria-label": path,
+                items: [
+                    { key: "directory", label: "New folder", icon: <FolderAddOutlined /> },
+                    { key: "file", label: "New file", icon: <PlusOutlined /> },
+                ],
+                onClick: ({ key, domEvent }) => {
+                    domEvent.stopPropagation();
+                    selectEntry(path);
+                    setNameEdit({ kind: key === "directory" ? "directory" : "file", name: "" });
+                },
+            }}
+        >
+            <span title={path} style={{ display: "block" }}>{entryName(path)}</span>
+        </Dropdown>
+    ));
+    for (const file of visibleFiles) {
         children.get(parentPath(file.path))?.push({
             key: file.path,
             isLeaf: true,
@@ -81,6 +90,16 @@ export function UnpickFileList({
                                 domEvent.stopPropagation();
                                 selectEntry(file.path);
                                 setNameEdit({ kind: "file", name: entryName(file.path), originalPath: file.path });
+                            },
+                        },
+                        {
+                            key: "move",
+                            label: "Move file…",
+                            icon: <FolderOpenOutlined />,
+                            disabled: folders.length === 0,
+                            onClick: ({ domEvent }) => {
+                                domEvent.stopPropagation();
+                                setMovePath(file.path);
                             },
                         },
                         {
@@ -117,6 +136,17 @@ export function UnpickFileList({
     return (
         <>
             {modalContext}
+            {movePath && (
+                <MoveUnpickFileModal
+                    path={movePath}
+                    folders={folders}
+                    onCancel={() => setMovePath(undefined)}
+                    onMove={destination => {
+                        setMovePath(undefined);
+                        moveFile(movePath, destination);
+                    }}
+                />
+            )}
             <Flex vertical gap={4} style={{ width: sidebarOpen ? "min(220px, 45%)" : 24, flexShrink: 0, overflow: "auto" }}>
                 <Flex align="center" vertical={!sidebarOpen} wrap={sidebarOpen ? "wrap" : undefined} gap={sidebarOpen ? 0 : 4}>
                     <Tooltip title={sidebarOpen ? "Hide files" : "Show files"}>
@@ -162,6 +192,20 @@ export function UnpickFileList({
                         <Button type="text" size="small" icon={<ReloadOutlined />} aria-label="Refresh files" disabled={busy} onClick={refresh} />
                     </Tooltip>
                 </Flex>
+                {sidebarOpen && (
+                    <Input.Search
+                        type="search"
+                        size="small"
+                        allowClear
+                        aria-label="Search Unpick files"
+                        placeholder="Search files"
+                        value={search}
+                        onChange={event => {
+                            setSearch(event.target.value);
+                            setSearchExpandedKeys(undefined);
+                        }}
+                    />
+                )}
                 {sidebarOpen && nameEdit && (
                     <Space.Compact block size="small">
                         <Input
@@ -180,6 +224,7 @@ export function UnpickFileList({
                 )}
                 {sidebarOpen && (
                     <div style={{ overflow: "auto" }}>
+                        {query && visibleFiles.length === 0 && <span role="status">No matching files</span>}
                         <Tree.DirectoryTree
                             aria-label="Unpick files"
                             style={{ minWidth: "max-content" }}
@@ -191,8 +236,8 @@ export function UnpickFileList({
                             expandAction="doubleClick"
                             disabled={busy}
                             treeData={children.get("")}
-                            expandedKeys={expandedKeys}
-                            onExpand={setExpandedKeys}
+                            expandedKeys={query ? searchExpandedKeys ?? visibleFolders : expandedKeys}
+                            onExpand={query ? setSearchExpandedKeys : setExpandedKeys}
                             selectedKeys={selectedPath ? [selectedPath] : []}
                             onSelect={([key]) => {
                                 if (typeof key === "string") selectEntry(key);
